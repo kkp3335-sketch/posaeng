@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""한국 IP 수집기 — CU·세븐일레븐 목록 + 세븐 앱 카탈로그 (2026-12-12).
+"""한국 IP 수집기 - CU·세븐일레븐 목록 + 세븐 앱 카탈로그 (2026-12-12).
 
 왜 이 파일이 따로 있나
   CU(cu.bgfretail.com)와 세븐(www.7-eleven.co.kr)은 **해외 IP에서 TCP 연결이 막힌다**.
@@ -43,12 +43,12 @@ ROOT = os.path.normpath(os.path.join(BASE, '..'))
 RES = os.path.join(ROOT, 'research')
 UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
-SLEEP = 1.2          # 요청 간격 — 사이트에 부담을 주지 않는다
+SLEEP = 1.2          # 요청 간격 - 사이트에 부담을 주지 않는다
 RETRY = 3
 
 CU_BASE = 'https://cu.bgfretail.com/event/plusAjax.do?pageIndex={page}&searchCondition={cond}&listType=0'
 CU_CONDS = [('23', '1+1'), ('24', '2+1')]
-# CU '할인' 은 여기서 못 긁는다 — 2026-12-13 확인: 웹에는 상품 단위 할인 목록이 아예 없다
+# CU '할인' 은 여기서 못 긁는다 - 2026-12-13 확인: 웹에는 상품 단위 할인 목록이 아예 없다
 #   (plusAjax 는 23·24 두 종류뿐, 특가 saleAjax·증정 presentAjax 는 빈 목록, 25·26 등 다른 값도 빈 응답).
 #   CU 가 할인 라인업을 공식으로 밝히는 곳은 새소식 「N월의 쓔퍼세일」 본문 이미지 한 장이고,
 #   그 이미지의 '특가할인·3+1' 구역을 사람이 옮겨 적어 research/cu_live/disc_YYYYMMDD.json 으로 둔다
@@ -88,7 +88,7 @@ def dump_dbg(brand, key, page, html):
     path = os.path.join(d, f'{brand}_{key}_p{page}.html')
     open(path, 'w', encoding='utf-8').write(html[:400000])
     head = re.sub(r'\s+', ' ', html[:200])
-    print(f'  [진단] 상품 0건 — 원본 저장 {os.path.relpath(path, ROOT)} · 앞부분: {head}', flush=True)
+    print(f'  [진단] 상품 0건 - 원본 저장 {os.path.relpath(path, ROOT)} · 앞부분: {head}', flush=True)
 
 
 # ───────────────────────────── CU ─────────────────────────────
@@ -214,20 +214,20 @@ def collect_cu(pages_max):
                 c.pop('tag', None)
                 items.append(c)
             if len(cards) != 40:
-                print(f'  WARN CU {promo} p{page}: {len(cards)}건 (보통 40건) — 마크업 변경 의심', flush=True)
+                print(f'  WARN CU {promo} p{page}: {len(cards)}건 (보통 40건) - 마크업 변경 의심', flush=True)
             if p.no_won:
                 print(f'  WARN CU {promo} p{page}: 가격 요소에 "원"이 없어 버린 카드 {p.no_won}건', flush=True)
             n += len(cards)
             pages[promo] = page
             print(f'  CU {promo} p{page}: {len(cards)}건', flush=True)
             time.sleep(SLEEP)
-    # 가격 온전성 — 2026-12-12 사고(용량 숫자 350을 가격으로)가 다시 돌아오면 여기서 걸린다.
+    # 가격 온전성 - 2026-12-12 사고(용량 숫자 350을 가격으로)가 다시 돌아오면 여기서 걸린다.
     low = [c for c in items if c['price'] < 1000]
     if low:
         sample = ', '.join(f"{c['name']} {c['price']}" for c in low[:6])
-        print(f'  WARN CU 1,000원 미만 {len(low)}건 — 실제 저가 상품인지 확인: {sample}', flush=True)
+        print(f'  WARN CU 1,000원 미만 {len(low)}건 - 실제 저가 상품인지 확인: {sample}', flush=True)
     if no_won >= 5 or len(low) >= 20:
-        errors.append(f'CU 가격 이상: "원" 없이 버린 카드 {no_won}건 · 1,000원 미만 {len(low)}건 — 마크업 변경/파싱 오류 의심')
+        errors.append(f'CU 가격 이상: "원" 없이 버린 카드 {no_won}건 · 1,000원 미만 {len(low)}건 - 마크업 변경/파싱 오류 의심')
     return items, pages, errors
 
 
@@ -374,7 +374,7 @@ def collect_seven(pages_max):
             for c in cards:
                 c.pop('tags', None)
                 c['promo'] = promo
-                # 덤증정은 본상품 1 + 증정품 여러 줄 — 본상품 코드로 묶고 증정품 이름을 잇는다
+                # 덤증정은 본상품 1 + 증정품 여러 줄 - 본상품 코드로 묶고 증정품 이름을 잇는다
                 if promo == '덤증정' and c['gift']:
                     same = next((x for x in items if x['code'] == c['code'] and x['promo'] == promo), None)
                     if same:
@@ -455,12 +455,12 @@ def git_push(paths):
         cat_rel = os.path.relpath(os.path.join(RES, 'seven_live', 'seven_catalog.json'), ROOT)
         if cat_rel in paths and _tracked(cat_rel) and time.strftime('%w') != '1':
             paths = [p for p in paths if p != cat_rel]
-            print('카탈로그는 월요일에만 커밋한다(저장소 용량) — 오늘은 건너뜀', flush=True)
+            print('카탈로그는 월요일에만 커밋한다(저장소 용량) - 오늘은 건너뜀', flush=True)
         subprocess.run(['git', 'add'] + paths, cwd=ROOT, check=True)
         msg = 'data: ' + time.strftime('%Y-%m-%d %H:%M') + ' 한국 수집'
         subprocess.run(['git', 'commit', '-m', msg], cwd=ROOT, check=True)
         subprocess.run(['git', 'push'], cwd=ROOT, check=True)
-        print('git push 완료 — Actions 가 이어서 빌드한다', flush=True)
+        print('git push 완료 - Actions 가 이어서 빌드한다', flush=True)
         return 0
     except subprocess.CalledProcessError as e:
         print('git push 실패:', e, flush=True)
@@ -486,7 +486,7 @@ def main():
             items = dedupe(items, ('id', 'name', 'promo', 'price'))
             cnt1 = sum(1 for i in items if i['promo'] == '1+1')
             if cnt1 < 100 and not a.dry:
-                errs.append(f'1+1이 {cnt1}건뿐 — 수집이 덜 됐다(마크업 변경 또는 차단 의심)')
+                errs.append(f'1+1이 {cnt1}건뿐 - 수집이 덜 됐다(마크업 변경 또는 차단 의심)')
             ok = bool(items) and not errs
             out = {'source': 'cu', 'collected': today, 'fetched_at': now, 'ok': ok,
                    'counts': {p: sum1 for p, sum1 in
@@ -510,7 +510,7 @@ def main():
             items = dedupe(items)
             cnt1 = sum(1 for i in items if i['promo'] == '1+1')
             if cnt1 < 100 and not a.dry:
-                errs.append(f'1+1이 {cnt1}건뿐 — 수집이 덜 됐다(마크업 변경 또는 차단 의심)')
+                errs.append(f'1+1이 {cnt1}건뿐 - 수집이 덜 됐다(마크업 변경 또는 차단 의심)')
             ok = bool(items) and not errs
             out = {'source': 'seven', 'collected': today, 'fetched_at': now, 'ok': ok,
                    'counts': {p: sum(1 for i in items if i['promo'] == p) for _, p in SV_TABS},
@@ -534,13 +534,13 @@ def main():
                  {'fetched_at': now, 'pages': pages, 'catalog': cat})
             touched.append(os.path.join(RES, 'seven_live', 'seven_catalog.json'))
         else:
-            print('  카탈로그 실패 — 직전 파일을 그대로 둔다(사진 매칭만 생략됨)', errs, flush=True)
+            print('  카탈로그 실패 - 직전 파일을 그대로 둔다(사진 매칭만 생략됨)', errs, flush=True)
 
     if a.dry:
         print('(--dry) 파일을 쓰지 않았습니다.', flush=True)
         return 0 if bad == 0 else 3
 
-    # 수집일 메타 — Actions 의 build_all 이 이 날짜를 '수집일'로 쓴다
+    # 수집일 메타 - Actions 의 build_all 이 이 날짜를 '수집일'로 쓴다
     meta = os.path.join(RES, 'collect.json')
     try:
         old = json.load(open(meta))
@@ -552,7 +552,7 @@ def main():
 
     if a.push:
         bad += git_push([os.path.relpath(p, ROOT) for p in touched])
-    print('끝 — 실패 브랜드 수', bad, flush=True)
+    print('끝 - 실패 브랜드 수', bad, flush=True)
     return 0 if bad == 0 else 3
 
 

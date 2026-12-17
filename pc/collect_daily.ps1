@@ -1,19 +1,4 @@
-﻿<#
-  오늘의 편의점 — PC 쪽 수집 실행기 (윈도우)
-  매일 00:00 과 로그온 때 작업 스케줄러가 부른다. 손으로도 돌릴 수 있다.
-
-    powershell -ExecutionPolicy Bypass -File pc\collect_daily.ps1 -RepoPath C:\Users\me\posaeng
-    ... -Force        이미 오늘 수집했어도 다시 돈다
-    ... -Brand cu     한 브랜드만
-
-  하는 일
-    1) 저장소를 최신으로 (git pull --rebase --autostash)
-    2) 오늘 수집분이 이미 있으면 조용히 끝난다 (00:00 과 로그온이 겹쳐도 한 번만)
-    3) 인터넷이 붙을 때까지 최대 5분 기다린다 (PC 를 켜자마자 도는 경우)
-    4) collect_kr.py 실행 → CU·세븐 목록 + 세븐 카탈로그
-    5) 결과를 git add/commit/push → GitHub Actions 가 이어서 빌드·대조·배포
-    6) 로그를 pc\logs\YYYY-MM-DD.log 에 남긴다
-#>
+﻿# posaeng daily collector
 param(
     [Parameter(Mandatory = $true)][string]$RepoPath,
     [switch]$Force,
@@ -91,7 +76,7 @@ for ($i = 1; $i -le 30; $i++) {
 }
 
 # 4) 수집
-$py = Find-Python
+$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; $env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; $py = Find-Python
 if (-not $py) {
     Log "[X] 파이썬을 찾지 못했습니다. 설치_윈도우.bat 을 다시 실행해 주세요."
     exit 1
