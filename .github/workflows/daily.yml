@@ -1,0 +1,138 @@
+name: daily-refresh
+
+# 하루 한 번: 한국 수집분 확인 → GS25 수집(미국 IP 가능) → 사진 → 조립 → site/ → 대조 → 배포
+#
+# 트리거
+#   schedule : 매일 00:17 KST (15:17 UTC 전날). GitHub cron 은 몇 분 늦게 뜬다.
+#   push     : research/ 아래 수집 파일이 올라오면(주환님 PC 가 git push) 바로 이어서 빌드
+#   수동     : Actions 탭에서 Run workflow
+#
+# 배포는 GitHub Pages 아티팩트로만 한다 — 사이트 파일을 저장소에 커밋하지 않는다.
+# 실패(대조 불일치·수집 없음·빌드 오류)하면 배포하지 않고 **직전 배포가 그대로 남고**, 이슈를 남긴다.
+
+on:
+  schedule:
+    - cron: '17 15 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'research/cu_live/collect.json'
+      - 'research/seven_live/collect.json'
+      - 'pipeline/**'
+  workflow_dispatch:
+
+concurrency:
+  group: daily-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  issues: write
+
+env:
+  TZ: Asia/Seoul
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 파이썬 의존성 (Pillow 만)
+        run: pip install --quiet pillow
+
+      - name: 이전 상태 복원 (사진·GS25 풀·직전 목록)
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            img_src
+            research/gs25
+            research/products_full.json
+            research/seven_live/seven_catalog.json
+          key: posaeng-state-${{ github.run_number }}
+          restore-keys: |
+            posaeng-state-
+
+      - name: 한국 수집분 확인
+        run: python pipeline/check_kr_data.py
+
+      - name: GS25 수집 (앱 API — 해외 IP 가능, 20~25분)
+        run: |
+          python pipeline/collect_gs25.py --out research/gs25/pool_live.json
+          touch gs25.log
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            echo "--- GS25 수집 회차 $i"
+            python pipeline/gs25_daily.py --budget 240 2>&1 | tee -a gs25.log
+            if grep -q '^DONE' gs25.log; then echo "GS25 수집 완료"; break; fi
+          done
+          if ! grep -q '^DONE' gs25.log; then
+            echo "::error::GS25 수집이 회차 한도 안에 끝나지 않았다 — 오늘 데이터로 배포하지 않는다(직전 배포 유지)"
+            exit 1
+          fi
+
+      - name: CU·세븐 사진 내려받기
+        run: |
+          python pipeline/fetch_cu_images.py
+          python pipeline/build_seven_rows.py
+
+      - name: 조립 (products_full.json)
+        run: python pipeline/build_all.py
+
+      - name: 사이트 생성 (data.json + 스프라이트 + index.html)
+        run: python pipeline/build_site.py
+
+      - name: 대조 (불일치면 여기서 실패 → 배포 안 함)
+        run: python pipeline/recon_site.py
+
+      - name: 상태 저장
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            img_src
+            research/gs25
+            research/products_full.json
+            research/seven_live/seven_catalog.json
+          key: posaeng-state-${{ github.run_number }}
+
+      - name: Pages 아티팩트
+        if: success()
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: 실패 기록 (이슈)
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = [
+              `워크플로 **${context.workflow}** 실행이 실패했습니다: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              '',
+              '이 경우 **새 데이터는 배포되지 않고 직전 배포가 그대로** 남습니다.',
+              '',
+              '- `한국 수집분 확인` 에서 멈췄다면: 주환님 PC 의 `collect_kr.py` 예약 작업이 안 돌았습니다.',
+              '- `대조` 에서 멈췄다면: 수집과 조립 결과가 어긋났습니다. `research/recon/` 의 결과 파일을 봅니다.',
+            ].join('\n');
+            await github.rest.issues.create({
+              owner: context.repo.owner, repo: context.repo.repo,
+              title: `[자동갱신 실패] ${new Date().toISOString().slice(0,10)}`,
+              body, labels: ['daily-refresh'],
+            });
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

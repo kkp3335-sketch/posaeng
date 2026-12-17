@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 화면 전체를 웹이 채우므로 상태바만 배경색에 맞춘다 -->
+    <style name="Theme.Posaeng" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:statusBarColor">#FFF7EF</item>
+        <item name="android:navigationBarColor">#FFF7EF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#FFF7EF</item>
+    </style>
+</resources>

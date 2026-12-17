@@ -1,0 +1,26 @@
+# ── 빌드·수집 산출물 (저장소에 넣지 않는다) ─────────────────────────
+# 사진 원본 캐시: Actions 캐시(img_src)로만 보관. 없으면 그날 새로 받는다.
+img_src/
+
+# 조립 결과·배포 사이트: Pages 아티팩트로만 나간다
+site/
+research/products_full.json
+research/products_full.prev.json
+research/seven_live/api_shots.json
+research/seven_live/seven_rows.json
+research/gs25/
+
+# 로그
+*.log
+pc/logs/
+
+# 빌드 캐시·기계별 파일 — PC 배포 zip 과 첫 커밋에서 뺀다 (저장소가 몇 GB 로 붓는 걸 막는다)
+**/build/
+**/.gradle/
+**/.kotlin/
+**/.android/
+local.properties
+
+# 윈도우·에디터
+Thumbs.db
+.DS_Store

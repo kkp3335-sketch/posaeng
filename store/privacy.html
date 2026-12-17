@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘의 편의점 — 개인정보처리방침</title>
+<style>
+  :root { --ink:#221B16; --muted:#6f655d; --line:#e8ded3; --bg:#FFF7EF; --card:#fff }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#F6EEE7; --muted:#b6a89c; --line:#3a3129; --bg:#14100D; --card:#211C18 }
+  }
+  * { box-sizing: border-box }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+         font-size:15px; line-height:1.75; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px }
+  h1 { font-size:24px; margin:0 0 6px }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:28px }
+  h2 { font-size:17px; margin:32px 0 8px; padding-top:16px; border-top:1px solid var(--line) }
+  p, li { margin:8px 0 }
+  ul { padding-left:20px }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px }
+  th, td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top }
+  th { background:rgba(0,0,0,.03); font-weight:600 }
+  .box { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:16px 0 }
+  .small { font-size:13px; color:var(--muted) }
+  a { color:#0a7d4b }
+  code { background:rgba(0,0,0,.05); padding:1px 5px; border-radius:4px; font-size:13px }
+</style>
+</head>
+<body>
+<main>
+  <h1>개인정보처리방침</h1>
+  <p class="sub">오늘의 편의점 (Android 앱) · 제공자 살구소프트 · 시행일 2026년 12월 12일</p>
+
+  <div class="box">
+    <b>한 줄 요약</b><br>
+    이 앱은 회원가입이 없고, 사용자의 개인정보를 개발자 서버로 보내지 않습니다. 앱이 받아오는 것은
+    편의점 행사 상품 목록(공개 정보)뿐입니다. 다만 앱에 붙은 <b>광고(Google AdMob)</b>가 광고 제공을 위해
+    광고 ID 등 기기 정보를 수집·이용합니다.
+  </div>
+
+  <h2>1. 앱이 직접 수집하는 정보</h2>
+  <p><b>없습니다.</b> 앱은 다음 외에 어떤 정보도 입력받지 않고 전송하지 않습니다.</p>
+  <ul>
+    <li>회원가입·로그인·이름·전화번호·이메일·주소를 받지 않습니다.</li>
+    <li>위치, 연락처, 사진, 통화 기록, 문자에 접근하지 않습니다.</li>
+    <li>행사 상품 목록(<code>data.json</code>)과 상품 사진(스프라이트 이미지)을 내려받아 기기 저장 공간에
+      캐시합니다. 이 데이터는 공개된 상품 정보이며 개인정보가 아닙니다.</li>
+  </ul>
+
+  <h2>2. 광고 (Google AdMob)</h2>
+  <p>앱 하단에 배너 광고 한 개가 표시되며, 광고는 Google AdMob을 통해 제공됩니다.
+     AdMob은 광고를 전달·측정하기 위해 아래 정보를 수집할 수 있습니다.</p>
+  <table>
+    <tr><th>항목</th><th>내용</th></tr>
+    <tr><td>광고 ID (AD_ID)</td><td>기기의 광고 식별자. 맞춤 광고·빈도 제한·측정에 사용</td></tr>
+    <tr><td>기기·앱 정보</td><td>기기 모델, 운영체제 버전, 앱 버전, 언어·국가 설정, IP 주소</td></tr>
+    <tr><td>광고 상호작용</td><td>광고 노출·클릭 등 이용 기록</td></tr>
+  </table>
+  <p>이 정보는 Google이 처리하며, 자세한 내용은 Google 개인정보처리방침을 따릅니다.</p>
+  <ul>
+    <li>Google 개인정보처리방침: <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">policies.google.com/privacy</a></li>
+    <li>Google 광고 기술 설명: <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener">policies.google.com/technologies/ads</a></li>
+  </ul>
+  <p class="small">맞춤 광고를 원하지 않으시면 기기 설정에서 광고 ID를 재설정하거나 삭제할 수 있습니다.
+     Android: <b>설정 → Google → 광고</b> (기기마다 메뉴 이름이 조금 다를 수 있습니다).</p>
+
+  <h2>3. 호스팅</h2>
+  <p>행사 상품 데이터는 GitHub Pages(<a href="https://kkp3335-sketch.github.io/posaeng/" target="_blank" rel="noopener">kkp3335-sketch.github.io/posaeng</a>)에서 내려받습니다. 파일을 요청하는 과정에서 접속 IP와 브라우저 정보가
+     GitHub의 서버 기록에 남을 수 있으며, 이는 GitHub의 개인정보처리방침을 따릅니다.</p>
+
+  <h2>4. 보관과 파기</h2>
+  <ul>
+    <li>앱이 기기에 저장하는 것은 위 1항의 상품 데이터 캐시뿐입니다. 앱을 삭제하거나 앱 정보에서
+      저장 공간을 지우면 함께 삭제됩니다.</li>
+    <li>개발자는 사용자의 개인정보를 보관하지 않으므로, 별도로 파기할 개인정보가 없습니다.</li>
+    <li>광고 관련 정보의 보관·파기는 Google AdMob 정책을 따릅니다.</li>
+  </ul>
+
+  <h2>5. 만 14세 미만 아동</h2>
+  <p>이 앱은 만 14세 미만 아동을 대상으로 하지 않으며, 아동의 개인정보를 알면서 수집하지 않습니다.</p>
+
+  <h2>6. 이용자의 권리</h2>
+  <p>기기 설정에서 광고 ID를 재설정·삭제할 수 있고, 앱을 삭제하면 기기에 저장된 데이터가 모두 지워집니다.
+     그 밖에 문의가 있으면 아래 연락처로 알려 주세요.</p>
+
+  <h2>7. 정보의 정확성에 대하여</h2>
+  <p>이 앱이 보여 주는 가격과 행사는 수집 시점에 각 편의점의 공개 페이지에서 확인한 값입니다.
+     매장 재고·행사 종료 시점은 매장마다 다를 수 있으며, 실제 구매는 매장 가격이 기준입니다.</p>
+
+  <h2>8. 방침의 변경</h2>
+  <p>내용이 바뀌면 이 페이지에 새 시행일과 함께 게시합니다. 중요한 변경은 앱 화면에서도 안내합니다.</p>
+
+  <h2>9. 문의</h2>
+  <p>운영자: <b>살구소프트</b> (김주환)<br>
+     이메일: <b>kkp3335@gmail.com</b></p>
+
+  <p class="small">시행일 2026년 12월 12일 · 최초 작성</p>
+</main>
+</body>
+</html>
