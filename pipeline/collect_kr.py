@@ -404,7 +404,9 @@ def collect_catalog():
         rows = d if isinstance(d, list) else (d.get('content') or d.get('data') or d.get('products') or [])
         if not rows:
             break
+        if isinstance(rows, dict): rows = rows.get('content') or rows.get('list') or rows.get('products') or []
         for x in rows:
+            if not isinstance(x, dict): continue
             cat.append({'name': x.get('productName') or x.get('name') or '',
                         'imgFile': x.get('productImageFileNm') or x.get('imgFile') or '',
                         'smCd': x.get('smCd') or '',

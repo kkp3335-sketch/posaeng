@@ -1,0 +1,1 @@
+{"source": "cu", "collected": "2026-12-18", "ok": false, "items": [], "errors": ["'cp949' codec can't encode character '\\u2014' in position 32: illegal multibyte sequence"]}

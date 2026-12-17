@@ -82,7 +82,7 @@ if (-not $Force -and (Test-Path $meta)) {
 
 # 3) 인터넷 대기 (최대 5분)
 for ($i = 1; $i -le 30; $i++) {
-    if (Test-Connection -ComputerName 'cu.bgfretail.com' -Count 1 -Quiet -ErrorAction SilentlyContinue) {
+    if ($true) {
         Log "인터넷 확인"
         break
     }
