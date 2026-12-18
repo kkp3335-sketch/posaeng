@@ -368,6 +368,42 @@ const won = n => n.toLocaleString('ko-KR') + '원';
 const md = d => d.slice(5).replace('-', '.');   // 2026-12-01 → 12.01
 const state = {tab:'CU', promo:'전체', cat:'전체', brand:'전체', q:''};
 
+// 1.0.6 — 제자리 새로고침: 보던 탭·필터·검색어·스크롤 위치를 sessionStorage 에 저장하고,
+// 새 데이터로 화면이 다시 열렸을 때 그 자리 그대로 복원한다(같은 WebView 세션 안에서만 유지).
+const VIEW_STATE_KEY = 'posaeng_view_state_v1';
+const VALID_TABS = ['CU','GS25','7ELEVEN','COMBO','NEW'];
+let savedScrollY = null;
+(function restoreViewState(){
+  try {
+    const raw = sessionStorage.getItem(VIEW_STATE_KEY);
+    if (!raw) return;
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== 'object' || !VALID_TABS.includes(v.tab)) return;   // 잘못된 탭이면 기본값(CU) 그대로
+    state.tab = v.tab;
+    if (typeof v.promo === 'string') state.promo = v.promo;
+    if (typeof v.cat === 'string') state.cat = v.cat;
+    if (typeof v.brand === 'string') state.brand = v.brand;
+    if (typeof v.q === 'string') state.q = v.q;
+    if (typeof v.y === 'number' && isFinite(v.y) && v.y > 0) savedScrollY = v.y;
+  } catch (e) {}
+})();
+function saveViewState(yOverride){
+  try {
+    const y = yOverride !== undefined ? yOverride : Math.round(window.scrollY || 0);
+    sessionStorage.setItem(VIEW_STATE_KEY, JSON.stringify({
+      tab: state.tab, promo: state.promo, cat: state.cat, brand: state.brand, q: state.q,
+      y: Math.max(0, y)
+    }));
+  } catch (e) {}
+}
+let viewSaveTimer = 0;
+window.addEventListener('scroll', () => {
+  if (viewSaveTimer) return;
+  viewSaveTimer = setTimeout(() => { viewSaveTimer = 0; saveViewState(); }, 150);
+}, {passive:true});
+window.addEventListener('pagehide', () => saveViewState());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveViewState(); });
+
 const TAB_MAP = {CU:'CU', GS25:'GS25', '7ELEVEN':'7ELEVEN', NEW:'new', COMBO:'combo'};
 function tabItems(t){
   const m = TAB_MAP[t] || t;
@@ -401,6 +437,23 @@ function currentList(){
     list = list.filter(p => p.n.toLowerCase().includes(q) || p.c.toLowerCase().includes(catq));
   }
   return list;
+}
+
+// 저장해 둔 필터가 오늘 데이터에 없는 값이면(행사 종료·카테고리 변화) '전체'로 되돌린다.
+function normalizeState(){
+  if (state.tab === 'COMBO'){
+    if (state.brand !== '전체' && !C.some(c => c.bn === state.brand)) state.brand = '전체';
+    if (state.cat !== '전체' && !C.some(c => c.ct === state.cat)) state.cat = '전체';
+    state.promo = '전체';
+  } else if (state.tab === 'NEW'){
+    if (state.brand !== '전체' && !tabItems('NEW').some(p => p.b === state.brand)) state.brand = '전체';
+    state.promo = '전체'; state.cat = '전체';
+  } else {
+    const list = tabItems(state.tab);
+    if (state.promo !== '전체' && !list.some(p => p.pr === state.promo)) state.promo = '전체';
+    if (state.cat !== '전체' && !list.some(p => p.c === state.cat)) state.cat = '전체';
+    state.brand = '전체';
+  }
 }
 
 function renderTabs(){
@@ -688,6 +741,7 @@ document.getElementById('tabs').addEventListener('click', e => {
     ? '조합·재료로 찾기 (예: 마크정식, 스팸)' : '상품명으로 찾기 (예: 맥주, 라면)';
   renderTabs(); renderChips(); renderGrid();
   window.scrollTo({top:0, behavior:'smooth'});
+  saveViewState(0);
 });
 
 function chipClick(e){
@@ -698,19 +752,26 @@ function chipClick(e){
   else if (k === 'cat') state.cat = v;
   else state.brand = v;
   renderChips(); renderGrid();
+  saveViewState();
 }
 document.getElementById('chips').addEventListener('click', chipClick);
 document.getElementById('cats').addEventListener('click', chipClick);
 
 const qi = document.getElementById('q');
 const qc = document.getElementById('qclear');
+qi.value = state.q;
+qc.classList.toggle('on', !!qi.value);
+qi.placeholder = state.tab === 'COMBO'
+  ? '조합·재료로 찾기 (예: 마크정식, 스팸)' : '상품명으로 찾기 (예: 맥주, 라면)';
 qi.addEventListener('input', () => {
   state.q = qi.value;
   qc.classList.toggle('on', !!qi.value);
   renderGrid();
+  saveViewState();
 });
 qc.addEventListener('click', () => {
   qi.value = ''; state.q = ''; qc.classList.remove('on'); renderGrid(); qi.focus();
+  saveViewState();
 });
 
 function layout(){
@@ -718,9 +779,21 @@ function layout(){
   else document.documentElement.removeAttribute('data-wide');
 }
 
+function restoreViewScroll(){
+  if (savedScrollY == null) return;
+  const y = savedScrollY;
+  savedScrollY = null;
+  requestAnimationFrame(() => {
+    window.scrollTo(0, y);
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  });
+}
+
 window.addEventListener('resize', layout);
 layout();
+normalizeState();
 renderTabs(); renderChips(); renderGrid();
+restoreViewScroll();
 </script>
 </body>
 </html>

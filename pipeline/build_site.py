@@ -352,7 +352,7 @@ def main():
         print('WARN 템플릿 치환 누락 — 페이지가 빈 목록으로 뜰 수 있다')
     boot = '''
 function boot(){
-  renderTabs(); renderChips(); renderGrid();
+  normalizeState(); renderTabs(); renderChips(); renderGrid(); restoreViewScroll();
 }
 (async () => {
   try {
@@ -367,7 +367,9 @@ function boot(){
     console.error(e);
     return;
   }
+  normalizeState();
   renderTabs(); renderChips(); renderGrid();
+  restoreViewScroll();   // 1.0.6 — 저장해 둔 스크롤 위치로 제자리 복원(데이터가 그려진 뒤)
 })();
 function inApp(){
   if (location.hash === '#app' || navigator.userAgent.indexOf('PosaengApp') >= 0) {
@@ -376,7 +378,9 @@ function inApp(){
 }
 inApp(); window.addEventListener('hashchange', inApp);
 '''
-    html = html.replace('renderTabs(); renderChips(); renderGrid();\n</script>', boot + '</script>')
+    html = html.replace('renderTabs(); renderChips(); renderGrid();\nrestoreViewScroll();\n</script>', boot + '</script>')
+    if 'restoreViewScroll' not in html:
+        print('WARN 템플릿 부트 치환 누락 — 데이터가 로드되지 않을 수 있다')
     # 앱 안에서는 웹 광고 자리를 숨긴다(네이티브 애드몹 배너가 대신 들어간다)
     html = html.replace('</style>',
                         '.in-app .adbar{display:none}\n'
