@@ -54,6 +54,11 @@ def reset_if_new_day():
 
 def main():
     budget = float(sys.argv[sys.argv.index('--budget') + 1]) if '--budget' in sys.argv else 240
+    # GitHub Actions 에서는 워크플로의 회차 루프(10회) 한도에 걸리지 않게, 한 호출이
+    # 작업 타임아웃(90분) 안에서 넉넉히 이어 돌도록 예산을 70분으로 둔다.
+    # (상태는 40개 검색어마다 저장하고, 상품이 1만 건대로 늘어도 검색어는 846개 그대로라 충분하다)
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        budget = max(budget, 4200)
     t0 = time.time()
     mark, fresh = reset_if_new_day()
 
