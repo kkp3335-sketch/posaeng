@@ -600,18 +600,27 @@ def main():
             r['bgroup'] = bindex[(r['brand'], r['code'])]
     print('묶음 그룹', len(bundles), '· 묶음 안 상품', sum(len(b['items']) for b in bundles))
 
-    # 인기 탭: GS25 랭킹 상위 + 세븐은 좋아요 있는 기존 상품
-    pop = [r for r in allrows if r['brand'] == 'GS25' and r['promo'] == '인기']
-    pop.sort(key=lambda r: -(r['rank'] or 0))
-    pop = pop[:20]
-    for i, r in enumerate(pop, 1):
-        r['pop'] = True
-        r['rank'] = i
-    sv_pop = [r for r in allrows if r['brand'] == '7ELEVEN' and (r.get('likes') or 0) > 0]
-    sv_pop.sort(key=lambda r: -r['likes'])
-    for i, r in enumerate(sv_pop[:15], 1):
-        r['pop'] = True
-        r['rank'] = i
+    # ── 인기(POP) 탭 수집·export 중단 (2026-12-12) ────────────────────────────
+    #  사용자 지시로 '인기' 탭을 '꿀조합' 탭으로 교체했다. CU 에 인기 데이터가 없고
+    #  세븐은 좋아요 수뿐이라 탭이 반쪽짜리였기 때문이다.
+    #  ★ 수집 로직과 코드는 지우지 않고 여기 플래그로만 끈다(다시 켜면 그대로 돈다).
+    #    - GS25 '인기' 검색어 수집(collect_gs25.py QUERIES)은 pool 수집과 같이 돌아가므로 그대로 둔다.
+    #    - products_full.json 에 pop 행을 더 이상 넣지 않는다 → 앱의 const P 에서도 빠진다.
+    #    - 꿀조합 탭은 build_site.py 가 build_combos.py 로 그날 수집분에서 매번 새로 만든다.
+    EXPORT_POP_TAB = False
+    if EXPORT_POP_TAB:
+        # 인기 탭: GS25 랭킹 상위 + 세븐은 좋아요 있는 기존 상품
+        pop = [r for r in allrows if r['brand'] == 'GS25' and r['promo'] == '인기']
+        pop.sort(key=lambda r: -(r['rank'] or 0))
+        pop = pop[:20]
+        for i, r in enumerate(pop, 1):
+            r['pop'] = True
+            r['rank'] = i
+        sv_pop = [r for r in allrows if r['brand'] == '7ELEVEN' and (r.get('likes') or 0) > 0]
+        sv_pop.sort(key=lambda r: -r['likes'])
+        for i, r in enumerate(sv_pop[:15], 1):
+            r['pop'] = True
+            r['rank'] = i
 
     sv_begin, sv_end = month_bounds(COLLECTED)
     out = {'collected': COLLECTED, 'downloads': [], 'placeholder': [], 'products': [],
@@ -629,6 +638,7 @@ def main():
                    likes=r.get('likes'), tab=tab,
                    rank=r.get('rank') if tab == 'pop' else None,
                    gift=r.get('gift') or None,
+                   note=r.get('note') or None,
                    bundle=r.get('bundle') or None, bundleN=None,
                    bgroup=r.get('bgroup') if tab == 'brand' else None,
                    pbegin=None, pend=None, pbasis=None,
@@ -642,9 +652,10 @@ def main():
 
     for r in allrows:
         out['products'].append(rec_of(r, 'brand'))
-    for r in allrows:
-        if r.get('pop'):
-            out['products'].append(rec_of(r, 'pop'))
+    if EXPORT_POP_TAB:
+        for r in allrows:
+            if r.get('pop'):
+                out['products'].append(rec_of(r, 'pop'))
 
     json.dump(out, open(OUT_JSON, 'w'), ensure_ascii=False, indent=1)
     import collections

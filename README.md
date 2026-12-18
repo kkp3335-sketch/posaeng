@@ -55,7 +55,8 @@ GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사�
 | `pipeline/fetch_cu_images.py` | Actions | CU 사진 CDN → `img_src/cu_<ID>.jpg` (투명 PNG는 흰 배경) |
 | `pipeline/build_seven_rows.py` | Actions | 세븐 카탈로그로 사진 연결 → `seven_rows.json` |
 | `pipeline/build_all.py` | Actions | 3사 조립 → `research/products_full.json` (묶음·교차증정·인기 포함) |
-| `pipeline/build_site.py` | Actions | `site/data.json` + 스프라이트 + `index.html` (+ 개인정보처리방침 복사) |
+| `pipeline/build_site.py` | Actions | `site/data.json` + 스프라이트 + `index.html` (+ 개인정보처리방침 복사). 꿀조합은 `build_combos.py` 가 그날 수집분으로 매번 새로 계산한다 |
+| `pipeline/build_combos.py`, `pipeline/combos.json` | Actions | 꿀조합 레시피(이름만) ↔ 그날 행사 상품·카탈로그를 맞춰 가격·행사 배지 갱신(안 맞는 재료는 그날 보류) |
 | `pipeline/recon_site.py` | Actions | 공식 목록 ↔ 배포 목록 대조. **불일치면 exit 2 → 배포 안 함** |
 | `pipeline/check_site.py` | 개발용 | 헤드리스로 사이트를 열어 카드 수·깨진 이미지·콘솔 오류 확인 |
 | `pipeline/tests/test_parsers.py` | 개발용 | CU·세븐 파서를 실제 마크업 픽스처로 검증(사이트가 바뀌면 여기서 먼저 깨진다) |
@@ -73,8 +74,10 @@ GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사�
 
 ## 4. 운영 메모
 - **수집일 표기**: `research/collect.json` 의 `collected`. 앱 화면 위 날짜가 이 값이다.
-- **세븐 카탈로그**(이름→사진)는 1.5MB라 **월요일에만** 저장소에 커밋한다(나머지는 Actions 캐시).
-  그래서 월요일이 아닌 날 세븐 사진이 갑자기 줄면 캐시가 날아갔는지 먼저 본다.
+- **세븐 카탈로그**(이름→사진·정가)는 PC 가 `research/seven_live/seven_catalog.json` 으로 매일 올리고(2026-12-18부터),
+  그날 것이 `seven_catalog_YYYYMMDD.json` 으로도 남는다. 둘 중 수집일이 가장 새 것 하나를 쓴다.
+  캐시가 방금 푸시한 카탈로그를 덮어써도 `build_seven_rows.py` 가 git HEAD 쪽이 더 새로우면 그걸로 되돌린다.
+  꿀조합의 세븐 정가 재료는 수집일과 **같은 날**의 카탈로그만 쓴다(낡은 가격 금지).
 - **저장소 크기**: PC 가 하루 약 0.5MB(CU 300KB + 세븐 400KB) 커밋한다 → 1년 180MB 남짓.
   부담되면 `pc` 커밋을 주 1회로 바꾸거나(그만큼 신선도 손해) `research/` 를 압축해 올린다.
 - **GS25 는 미국 IP에서 20~25분** 걸린다. Actions 무료 한도(비공개 저장소 2,000분/월)로 한 달 약 750분.

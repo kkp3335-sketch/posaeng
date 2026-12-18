@@ -9,10 +9,14 @@ research/products_full.prev.json
 research/seven_live/api_shots.json
 research/seven_live/seven_rows.json
 research/gs25/
+research/cu_live/imgmap.json
+research/recon/
 
-# 로그
+# 로그 · 파이썬 캐시
 *.log
 pc/logs/
+__pycache__/
+*.pyc
 
 # 빌드 캐시·기계별 파일 — PC 배포 zip 과 첫 커밋에서 뺀다 (저장소가 몇 GB 로 붓는 걸 막는다)
 **/build/

@@ -87,7 +87,7 @@ $code = $LASTEXITCODE
 Log "collect_kr.py 종료 코드: $code (0=정상, 3=한 브랜드 실패)"
 
 # 5) 올리기 — 실패한 브랜드가 있어도 받은 것만 올린다(Actions 가 나머지를 직전 것으로 유지)
-$paths = @('research/cu_live/collect.json', 'research/seven_live/collect.json', 'research/collect.json')
+$paths = @('research/cu_live/collect.json', 'research/seven_live/collect.json', 'research/seven_live/seven_catalog.json', 'research/collect.json')
 git add $paths 2>&1 | ForEach-Object { Log "git add: $_" }
 git diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {

@@ -18,6 +18,7 @@
   정규화 이름 완전 일치 → 접두어 일치(10자 이상·후보 1개·가격까지 같을 때만)
   목록 이름이 20자에서 잘려 오므로 접두어 규칙이 필요하다.
 """
+import glob
 import io
 import json
 import os
@@ -71,10 +72,73 @@ def square(raw, path):
     return True
 
 
+def _fetched_at(d):
+    """카탈로그 파일의 수집 시각 문자열('YYYY-MM-DD HH:MM:SS'). 없으면 ''. """
+    if isinstance(d, dict):
+        return str(d.get('fetched_at') or '')
+    return ''
+
+
+def _cat_date(path, d):
+    """카탈로그의 수집일(YYYY-MM-DD): fetched_at(있으면) → 파일 이름의 _YYYYMMDD → ''. """
+    if isinstance(d, dict):
+        fa = _fetched_at(d)
+        if re.match(r'\d{4}-\d{2}-\d{2}', fa):
+            return fa[:10]
+    m = re.search(r'seven_catalog_(\d{8})', os.path.basename(path))
+    if m:
+        y = m.group(1)
+        return f'{y[:4]}-{y[4:6]}-{y[6:]}'
+    return ''
+
+
+def _read_json(path, raw=None):
+    try:
+        if raw is None:
+            raw = open(path, encoding='utf-8').read()
+        return json.loads(raw), raw
+    except Exception:
+        return None, None
+
+
 def load_catalog():
-    if not os.path.exists(CAT):
+    """research/seven_live/seven_catalog*.json 중 가장 새 수집일의 카탈로그 → 항목 목록.
+
+    · seven_catalog.json          — PC collect_kr.py 가 매일 덮어쓰는 파일(수집일은 fetched_at)
+    · seven_catalog_YYYYMMDD.json — 파일 이름에 수집일이 박힌 저장분(2026-12-18 추가)
+    Actions 는 체크아웃 뒤 캐시(actions/cache)를 덮어쓰는데, 캐시에 든 seven_catalog.json 이
+    방금 PC 가 푸시한 것보다 낡을 수 있다. 그래서 git HEAD 의 것과 비교해 더 새 쪽을 쓰고,
+    HEAD 가 새로우면 그 내용으로 되돌려 둔다.
+    """
+    cur, cur_raw = _read_json(CAT)
+    head, head_raw = None, None
+    try:
+        import subprocess
+        rel = os.path.relpath(CAT, ROOT).replace(os.sep, '/')
+        r = subprocess.run(['git', '-C', ROOT, 'show', f'HEAD:{rel}'],
+                           capture_output=True, timeout=20)
+        if r.returncode == 0 and r.stdout:
+            head_raw = r.stdout.decode('utf-8')
+            head, head_raw = _read_json(CAT, head_raw)
+    except Exception:
+        head, head_raw = None, None
+    if head is not None and (cur is None or _fetched_at(head) > _fetched_at(cur)):
+        os.makedirs(os.path.dirname(CAT), exist_ok=True)
+        open(CAT, 'w', encoding='utf-8').write(head_raw)
+        print(f'세븐 카탈로그: 캐시본({_fetched_at(cur) or "날짜 없음"})보다 저장소본({_fetched_at(head)})이 새로워 저장소본을 쓴다', flush=True)
+        cur = head
+
+    cands = []
+    if cur is not None:
+        cands.append((_cat_date(CAT, cur), 1, cur))
+    for p in sorted(glob.glob(os.path.join(LIVE, 'seven_catalog_*.json'))):
+        d, _ = _read_json(p)
+        if d is not None:
+            cands.append((_cat_date(p, d), 0, d))
+    if not cands:
         return []
-    d = json.load(open(CAT))
+    best = max(cands, key=lambda x: (x[0], x[1]))
+    d = best[2]
     if isinstance(d, dict):
         return d.get('catalog') or d.get('items') or []
     return d
@@ -166,6 +230,7 @@ def main():
         img = idx.get(k, '')
         if img:
             withimg += 1
+            img = 'seven_api/' + img      # 파일은 img_src/seven_api/ 에 있다 — build_site 가 img_src 기준으로 읽는다
         rows.append(dict(code=it.get('code') or f"7eleven:{k}:{it.get('price')}",
                          name=(it.get('name') or '').strip(), price=int(it.get('price') or 0),
                          promo=it.get('promo') or '', orig=it.get('orig'),

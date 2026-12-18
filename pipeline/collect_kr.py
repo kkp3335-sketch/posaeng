@@ -407,10 +407,15 @@ def collect_catalog():
         if isinstance(rows, dict): rows = rows.get('content') or rows.get('list') or rows.get('products') or []
         for x in rows:
             if not isinstance(x, dict): continue
-            cat.append({'name': x.get('productName') or x.get('name') or '',
+            # 2026-12-18: 앱 API 실제 필드명에 맞춘다 — 이름은 itemOnm, 정가는 onlinePrice.
+            # (productName·sellPrice 로 읽어 이름이 비어 사진이 하나도 안 붙던 것을 고침)
+            # itemCd·cls 는 꿀조합의 세븐 재료 매칭(build_combos.py)이 쓴다.
+            cat.append({'name': x.get('itemOnm') or x.get('productName') or x.get('name') or '',
+                        'itemCd': x.get('itemCd') or '',
                         'imgFile': x.get('productImageFileNm') or x.get('imgFile') or '',
                         'smCd': x.get('smCd') or '',
-                        'price': x.get('sellPrice') or x.get('price')})
+                        'cls': x.get('dispClassNm') or '',
+                        'price': x.get('onlinePrice') or x.get('sellPrice') or x.get('price')})
         pages += 1
         print(f'  카탈로그 p{page}: {len(rows)}건', flush=True)
         time.sleep(SLEEP)

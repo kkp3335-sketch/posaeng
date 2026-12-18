@@ -13,6 +13,7 @@
     --bg:#FFF7EF; --card:#FFFFFF; --ink:#221B16; --muted:#8C8078;
     --line:rgba(34,27,22,.07);
     --p11:#E5342C; --p21:#7B4BE0; --sale:#F2930A; --bundle:#0E8F8F; --gift:#D0447A;
+    --combo:#7B4BE0;
     --t-cu:#E6F6EE; --t-gs:#E8F0FE; --t-seven:#FFF0E6;
     --shadow:0 6px 16px rgba(120,90,60,.10);
   }
@@ -25,6 +26,7 @@
       --bg:#14100D; --card:#211C18; --ink:#F6EEE7; --muted:#A3948A;
       --line:rgba(255,255,255,.08);
       --p11:#FF5C55; --p21:#A783FF; --sale:#FFB547; --bundle:#3ECFCF; --gift:#FF7FB0;
+      --combo:#A783FF;
       --t-cu:#DCEEE3; --t-gs:#DEE9FB; --t-seven:#FBE9DC;
       --shadow:0 6px 18px rgba(0,0,0,.45);
     }
@@ -78,7 +80,7 @@
   .tab[data-b="GS25"][data-on="1"]{background:var(--gs)}
   .tab[data-b="7ELEVEN"][data-on="1"]{background:var(--seven)}
   .tab[data-b="NEW"][data-on="1"]{background:var(--new)}
-  .tab[data-b="POP"][data-on="1"]{background:#B4291E}
+  .tab[data-b="COMBO"][data-on="1"]{background:var(--combo)}
 
   .chips{display:flex; gap:6px; padding:10px 16px 0; overflow-x:auto; scrollbar-width:none}
   .chips::-webkit-scrollbar{display:none}
@@ -99,6 +101,8 @@
 
   main{padding-bottom:104px}
   .grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:0 16px}
+  .grid.combo{grid-template-columns:1fr}
+  @media (min-width:620px){ html[data-wide] .grid.combo{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))} }
   .card{
     position:relative; background:var(--card); border-radius:20px; overflow:hidden;
     box-shadow:var(--shadow); border:1px solid var(--line); cursor:pointer;
@@ -127,11 +131,63 @@
   }
   .badge.p11{background:var(--p11)} .badge.p21{background:var(--p21)} .badge.sale{background:var(--sale)}
   .badge.bundle{background:var(--bundle)} .badge.gift{background:var(--gift)}
-  .rank{
-    position:absolute; top:7px; left:7px; z-index:2; font-family:Jua,sans-serif; font-size:11px; color:#fff;
-    background:#2B211A; padding:2.5px 8px; border-radius:8px; box-shadow:0 2px 5px rgba(0,0,0,.2);
+  /* 꿀조합 — 조합 카드. 재료 사진·이름·가격을 한 카드에 담는다 */
+  .cc{
+    background:var(--card); border-radius:20px; border:1px solid var(--line); box-shadow:var(--shadow);
+    padding:12px 14px 11px; cursor:pointer; animation:pop .26s ease both;
   }
-  .rank.r1{background:#C8A322} .rank.r2{background:#8E9AA6} .rank.r3{background:#B4703A}
+  .cch{display:flex; align-items:center; gap:6px; margin-bottom:3px}
+  .ccb{font-size:9.5px; font-weight:800; letter-spacing:.2px}
+  .ccb[data-b="CU"]{color:var(--cu)} .ccb[data-b="GS25"]{color:var(--gs)} .ccb[data-b="7ELEVEN"]{color:var(--seven)}
+  .cck{font-family:Jua,sans-serif; font-size:9.5px; color:var(--combo); background:color-mix(in srgb, var(--combo) 12%, transparent);
+       padding:2px 7px; border-radius:999px; letter-spacing:.1px}
+  .ccsrc{font-size:10.5px; color:var(--muted); margin-top:5px; letter-spacing:-.1px;
+          display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden}
+  .ccsrc b{color:var(--ink); font-weight:700}
+  .ccev{margin-left:auto; font-family:Jua,sans-serif; font-size:10px; color:#fff; background:var(--combo);
+         padding:3px 8px; border-radius:999px; letter-spacing:.1px}
+  .ccn{font-family:Jua,sans-serif; font-size:18px; margin:0 0 2px; font-weight:400; letter-spacing:-.3px}
+  .ccd{font-size:11.5px; color:var(--muted); margin:0 0 9px; line-height:1.4; letter-spacing:-.1px}
+  .ccl{display:grid; gap:5px}
+  .cli{display:grid; grid-template-columns:34px 1fr auto auto; align-items:center; gap:7px}
+  .cthw{
+    width:34px; height:34px; border-radius:10px; background:#fff; display:grid; place-items:center;
+    overflow:hidden; box-shadow:inset 0 0 0 1px rgba(0,0,0,.05);
+  }
+  .cth{
+    width:34px; height:34px; border-radius:10px; background-repeat:no-repeat; mix-blend-mode:multiply;
+    display:grid; place-items:center; font-size:17px;
+  }
+  .cth.ico{mix-blend-mode:normal; background:none}
+  .cln{font-size:12px; line-height:1.25; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; letter-spacing:-.2px}
+  .cln em{font-style:normal; display:block; font-size:9.5px; color:var(--muted); opacity:.85;
+          overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .clb{font-family:Jua,sans-serif; font-size:9.5px; color:#fff; padding:2px 6px; border-radius:7px; white-space:nowrap}
+  .clb.p11{background:var(--p11)} .clb.p21{background:var(--p21)} .clb.sale{background:var(--sale)}
+  .clb.bundle{background:var(--bundle)} .clb.gift{background:var(--gift)}
+  .clp{font-family:Jua,sans-serif; font-size:13px; text-align:right; min-width:52px; letter-spacing:-.2px}
+  .ccf{display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+       margin-top:9px; padding-top:8px; border-top:1px solid var(--line)}
+  .ccf .lbl{font-size:10.5px; color:var(--muted)}
+  .ccf .tot{font-family:Jua,sans-serif; font-size:17px; letter-spacing:-.3px}
+  .ccf .tot span{font-size:11px; margin-left:1px}
+  .cchow{font-size:11px; color:var(--muted); margin-top:6px; line-height:1.45; letter-spacing:-.1px;
+          display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+  .cchow b{color:var(--ink); font-weight:700}
+  .bitem .bn em{font-style:normal; display:block; font-size:9.5px; color:var(--muted); margin-top:1px;
+                overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .bitem .bp em{font-style:normal; display:block; font-family:Jua,sans-serif; font-size:9.5px; color:#fff;
+                padding:1.5px 5px; border-radius:6px; margin-top:3px; text-align:center}
+  .bitem .bp em.p11{background:var(--p11)} .bitem .bp em.p21{background:var(--p21)}
+  .bitem .bp em.sale{background:var(--sale)} .bitem .bp em.bundle{background:var(--bundle)}
+  .bitem .bp em.gift{background:var(--gift)}
+  .bitem[data-off="1"]{opacity:.62}
+  .bthw{width:46px; height:46px; border-radius:10px; background:#fff; display:grid; place-items:center;
+        overflow:hidden; box-shadow:inset 0 0 0 1px rgba(0,0,0,.05); flex:0 0 auto}
+  @media (prefers-color-scheme: dark){
+    .ccev.off{background:rgba(255,255,255,.12); color:var(--muted)}
+  }
+  .ccev.off{background:var(--line); color:var(--muted)}
   .new{
     position:absolute; top:8px; right:8px; font-size:9.5px; font-weight:800; letter-spacing:.4px;
     color:#fff; background:var(--new); border-radius:6px; padding:2px 5px; box-shadow:0 1px 4px rgba(0,0,0,.16); z-index:2;
@@ -262,7 +318,7 @@
   <button class="tab" data-b="CU"><span>CU</span></button>
   <button class="tab" data-b="GS25"><span>GS25</span></button>
   <button class="tab" data-b="7ELEVEN"><span>세븐</span></button>
-  <button class="tab" data-b="POP"><span>인기</span></button>
+  <button class="tab" data-b="COMBO"><span>꿀조합</span></button>
 </nav>
 
 <div class="chips" id="chips"></div>
@@ -273,6 +329,7 @@
   <div class="grid" id="grid"></div>
   <footer>
     <span>__COLLECTED_KO__ 수집 · CU·세븐일레븐 공식 홈페이지, GS25 앱 검색 결과</span><br>
+    <span>꿀조합은 커뮤니티에 알려진 레시피에 그날 판매하는 상품을 이은 것입니다. 매장에 없는 상품은 조합에서 빠집니다.</span><br>
     <span>상품 정보·이미지의 권리는 각 편의점 브랜드에 있으며, 매장 재고와 다를 수 있습니다.</span>
   </footer>
 </main>
@@ -287,6 +344,7 @@ const P = __PRODUCTS__;
 const BUN = __BUNDLES__;   // 묶음 카드별 상품 목록 [[이름, 가격, 카테고리, 시트, x, y], ...]
 const GRID = __GRID__;
 const PERIODS = __PERIODS__;   // 확인된 행사 기간만 들어 있다(없는 브랜드는 '기간 미공개')
+const C = __COMBOS__;   // 꿀조합 — 재료 가격·행사는 빌드한 날 수집분에서 계산된 값
 
 const BRAND = {
   CU:      {full:'CU'},
@@ -302,8 +360,7 @@ const PROMO = {
   '9+3': {cls:'p21', note:'9개 사고 3개 더'},
   '할인': {cls:'sale', note:'정가에서 할인'},
   '묶음': {cls:'bundle', note:'여러 개 살수록 싸짐'},
-  '덤증정':{cls:'gift', note:'사면 다른 상품을 더'},
-  '인기': {cls:'p11', note:'오늘 많이 찾는 상품'}
+  '덤증정':{cls:'gift', note:'사면 다른 상품을 더'}
 };
 const CATS = ['음료','유제품','아이스크림','과자','간편식','주류','생활용품','기타'];
 const CATICON = {'음료':'🥤','유제품':'🥛','아이스크림':'🍦','과자':'🍫','간편식':'🍜','주류':'🍺','생활용품':'🧴','기타':'🛒'};
@@ -311,23 +368,29 @@ const won = n => n.toLocaleString('ko-KR') + '원';
 const md = d => d.slice(5).replace('-', '.');   // 2026-12-01 → 12.01
 const state = {tab:'CU', promo:'전체', cat:'전체', brand:'전체', q:''};
 
-const TAB_MAP = {CU:'CU', GS25:'GS25', '7ELEVEN':'7ELEVEN', NEW:'new', POP:'pop'};
+const TAB_MAP = {CU:'CU', GS25:'GS25', '7ELEVEN':'7ELEVEN', NEW:'new', COMBO:'combo'};
 function tabItems(t){
   const m = TAB_MAP[t] || t;
-  if (m === 'new' || m === 'pop') return P.filter(p => p.tk === m);
+  if (m === 'new') return P.filter(p => p.tk === m);
   return P.filter(p => p.tk === 'brand' && p.b === m && p.pr !== '행사없음' && p.pr !== '인기');
 }
 
 function currentList(){
+  if (state.tab === 'COMBO'){
+    let list = C.slice();
+    if (state.brand !== '전체') list = list.filter(c => c.bn === state.brand);
+    if (state.cat !== '전체') list = list.filter(c => c.ct === state.cat);
+    const q = state.q.trim().toLowerCase();
+    if (q) list = list.filter(c => c.nm.toLowerCase().includes(q) || c.ds.toLowerCase().includes(q) ||
+      c.ing.some(i => (i.lb || i.n).toLowerCase().includes(q) || i.n.toLowerCase().includes(q)));
+    return list;
+  }
   let list = tabItems(state.tab);
   if (state.tab === 'CU' || state.tab === 'GS25' || state.tab === '7ELEVEN'){
     if (state.promo !== '전체') list = list.filter(p => p.pr === state.promo);
     if (state.cat !== '전체') list = list.filter(p => p.c === state.cat);
   } else if (state.tab === 'NEW'){
     if (state.brand !== '전체') list = list.filter(p => p.b === state.brand);
-  } else if (state.tab === 'POP'){
-    if (state.brand !== '전체') list = list.filter(p => p.b === state.brand);
-    else list = list.slice().sort((a,b) => (a.rk - b.rk) || a.b.localeCompare(b.b));
   }
   if (state.q.trim()){
     const q = state.q.trim().toLowerCase();
@@ -361,6 +424,21 @@ function renderChips(){
   const cats = document.getElementById('cats');
   chips.innerHTML = ''; cats.innerHTML = '';
 
+  if (state.tab === 'COMBO'){
+    const cbrands = ['GS25','CU','7ELEVEN'].filter(b => C.some(c => c.bn === b));
+    chips.appendChild(makeChip('전체', 'brand', '전체'));
+    cbrands.forEach(b => chips.appendChild(makeChip(BRAND[b].full, 'brand', b)));
+    // 카테고리 칩(한끼식사·야식·간식·디저트·음료) — 브랜드 칩과 함께 쓴다
+    const ck = ['한끼식사','야식','간식·디저트','음료'];
+    const cks = ck.filter(k => C.some(c => c.ct === k));
+    if (cks.length > 1){
+      cats.hidden = false;
+      cats.appendChild(makeChip('분류 전체', 'cat', '전체'));
+      cks.forEach(k => cats.appendChild(makeChip(k, 'cat', k)));
+    } else cats.hidden = true;
+    return;
+  }
+
   if (state.tab === 'CU' || state.tab === 'GS25' || state.tab === '7ELEVEN'){
     const list = tabItems(state.tab);
     const order = ['1+1','2+1','3+1','2+2','3+2','9+3','할인','묶음','덤증정'];
@@ -381,13 +459,6 @@ function renderChips(){
     cats.hidden = true;
     const list = tabItems('NEW');
     ['전체','CU','GS25','7ELEVEN'].forEach(b => {
-      if (b !== '전체' && !list.some(p => p.b === b)) return;
-      chips.appendChild(makeChip(b === '전체' ? '전체' : BRAND[b].full, 'brand', b));
-    });
-  } else {
-    cats.hidden = true;
-    const list = tabItems('POP');
-    ['전체','7ELEVEN','GS25','CU'].forEach(b => {
       if (b !== '전체' && !list.some(p => p.b === b)) return;
       chips.appendChild(makeChip(b === '전체' ? '전체' : BRAND[b].full, 'brand', b));
     });
@@ -418,9 +489,7 @@ function card(p, showBrand){
   const el = document.createElement('article');
   el.className = 'card b-' + p.b;
   if (p.bg) return bundleCard(p, el, showBrand);
-  const badge = p.tk === 'pop'
-    ? `<span class="rank ${p.rk <= 3 ? 'r' + p.rk : ''}">${p.rk}위</span>`
-    : (p.pr && p.pr !== '행사없음' ? `<span class="badge ${PROMO[p.pr]?.cls || 'sale'}">${p.pr}</span>` : '');
+  const badge = (p.pr && p.pr !== '행사없음') ? `<span class="badge ${PROMO[p.pr]?.cls || 'sale'}">${p.pr}</span>` : '';
   el.innerHTML = `
     <div class="thumb">
       ${badge}
@@ -457,9 +526,45 @@ function bundleCard(p, el, showBrand){
   return el;
 }
 
+function comboThumb(i, cls){
+  if (i.s !== undefined)
+    return `<div class="cthw"><div class="cth" style="${spriteStyle(i)}" role="img" aria-label="${i.n}"></div></div>`;
+  return `<div class="cthw"><div class="cth ico" role="img" aria-label="${i.n}">${CATICON[i.c] || '🛒'}</div></div>`;
+}
+
+function comboCard(c){
+  const el = document.createElement('article');
+  el.className = 'cc';
+  const rows = c.ing.map(i => `
+    <div class="cli">
+      ${comboThumb(i)}
+      <div class="cln">${i.lb || i.n}${(i.lb && i.n !== i.lb) ? `<em>${i.n}</em>` : ''}</div>
+      ${i.pr ? `<span class="clb ${PROMO[i.pr]?.cls || 'sale'}">${i.pr}</span>` : '<span></span>'}
+      <div class="clp">${i.p.toLocaleString('ko-KR')}<span style="font-size:10px">원</span></div>
+    </div>`).join('');
+  el.innerHTML = `
+    <div class="cch">
+      <span class="ccb" data-b="${c.bn}">${BRAND[c.bn].full}</span>
+      ${c.ct ? `<span class="cck">${c.ct}</span>` : ''}
+      ${c.pm ? `<span class="ccev">지금 행사 재료 ${c.pm}개</span>` : '<span class="ccev off">오늘 행사 없음</span>'}
+    </div>
+    <h3 class="ccn">${c.nm}</h3>
+    <p class="ccd">${c.ds}</p>
+    <div class="ccl">${rows}</div>
+    <div class="ccf">
+      <span class="lbl">재료 ${c.cnt}개</span>
+      <span class="tot">${c.tp.toLocaleString('ko-KR')}<span>원</span></span>
+    </div>
+    ${(c.fr || c.src) ? `<p class="ccsrc"><b>근거</b> ${c.fr || c.src}</p>` : ''}
+    <p class="cchow"><b>먹는 법</b> ${c.hw}</p>`;
+  el.addEventListener('click', () => openComboSheet(c));
+  return el;
+}
+
 function renderGrid(){
   const grid = document.getElementById('grid');
   grid.innerHTML = '';
+  grid.classList.toggle('combo', state.tab === 'COMBO');
   const list = currentList();
 
   if (!list.length){
@@ -467,6 +572,14 @@ function renderGrid(){
     e.className = 'empty';
     e.textContent = state.q.trim() ? '검색 결과가 없어요. 다른 이름으로 찾아보세요.' : '오늘 이 목록에는 해당 상품이 없어요.';
     grid.appendChild(e);
+    return;
+  }
+  if (state.tab === 'COMBO'){
+    list.forEach((c, i) => {
+      const el = comboCard(c);
+      el.style.animationDelay = Math.min(i * 12, 200) + 'ms';
+      grid.appendChild(el);
+    });
     return;
   }
   const showBrand = state.tab !== 'CU' && state.tab !== 'GS25' && state.tab !== '7ELEVEN';
@@ -481,8 +594,10 @@ function openSheet(p){
   const sheet = document.getElementById('sheet');
   if (p.bg) return openBundleSheet(p, sheet);
   const rows = [];
-  rows.push(`<div class="prow"><dt>행사</dt><dd>${p.pr}</dd></div>`);
+  rows.push(`<div class="prow"><dt>행사</dt><dd>${p.pr || '행사 없음'}</dd></div>`);
   if (p.pr === '할인' && p.o) rows.push(`<div class="prow"><dt>할인</dt><dd>−${won(p.o - p.p)} (${p.r}%)</dd></div>`);
+  if (p.bs && p.be) rows.push(`<div class="prow"><dt>행사기간</dt><dd>${md(p.bs)}~${md(p.be)}${p.bp === 'month' ? ' (월 행사)' : ''}</dd></div>`);
+  if (p.nt) rows.push(`<div class="prow"><dt>안내</dt><dd>${p.nt}</dd></div>`);
   if (p.bu) rows.push(`<div class="prow"><dt>묶음 조건</dt><dd>${p.bu}</dd></div>`);
   if (p.g) rows.push(`<div class="prow"><dt>증정품</dt><dd>${p.g}</dd></div>`);
   if (p.cx && p.cx.length) rows.push(`<div class="prow cross"><dt>교차 가능</dt><dd>` +
@@ -495,7 +610,7 @@ function openSheet(p){
     <div class="hero b-${p.b}">${p.s !== undefined ? `<div class="sp big" style="${spriteStyle(p)}"></div>`
       : `<div class="ph big" role="img" aria-label="${p.n}"><span>${CATICON[p.c] || '🛒'}</span></div>`}</div>
     <h2>${p.n}</h2>
-    <div class="brandline">${BRAND[p.b].full} · ${PROMO[p.pr]?.note || ''}${p.nw ? ' · NEW' : ''}</div>
+    <div class="brandline">${BRAND[p.b].full}${p.pr ? ` · ${PROMO[p.pr]?.note || ''}` : ' · 오늘 행사 없음'}${p.nw ? ' · NEW' : ''}</div>
     <div class="priceline"><div class="price">${p.p.toLocaleString('ko-KR')}<span>원</span></div>
       ${p.o ? `<div class="was">${p.o.toLocaleString('ko-KR')}원</div>` : ''}</div>
     <dl class="pbox">${rows.join('')}</dl>
@@ -530,6 +645,34 @@ function openBundleSheet(p, sheet){
   document.getElementById('closeSheet').addEventListener('click', closeSheet);
 }
 
+function openComboSheet(c){
+  const sheet = document.getElementById('sheet');
+  const list = c.ing.map((i, idx) => {
+    const sp = i.s !== undefined ? spriteStyle(i) : '';
+    const exact = (i.lb && i.n !== i.lb) ? `<em>${i.n}</em>` : '';
+    return `<div class="bitem" data-i="${idx}" data-off="${i.pr ? '0' : '1'}">` +
+           `<div class="bthw"><div class="bth" style="${sp}">${i.s !== undefined ? '' : (CATICON[i.c] || '🛒')}</div></div>` +
+           `<div class="bn">${i.lb || i.n}${exact}</div>` +
+           `<div class="bp">${won(i.p)}${i.pr ? `<em class="${PROMO[i.pr]?.cls || 'sale'}">${i.pr}</em>` : ''}</div></div>`;
+  }).join('');
+  sheet.innerHTML = `
+    <div class="grab"></div>
+    <h2>${c.nm}</h2>
+    <div class="brandline">${BRAND[c.bn].full}${c.ct ? ` · ${c.ct}` : ''} · 재료 ${c.cnt}개 · 총 ${won(c.tp)}${c.pm ? ` · 지금 행사 재료 ${c.pm}개` : ''}</div>
+    <p class="hint"><b>먹는 법</b><br>${c.hw}</p>
+    <div class="blist">${list}</div>
+    <p class="hint">재료를 누르면 그 상품의 행사·가격을 볼 수 있어요.${c.src ? `<br><br><b>근거</b> ${c.src}` : ''}</p>
+    <p class="hint">__COLLECTED_KO__ 확인한 <b>매장 판매가</b>이고, 매장 재고와 다를 수 있어요. 마요네즈·치즈 같은 양념·토핑류는 한 번 사면 여러 번 씁니다.</p>
+    <button class="close" id="closeSheet">확인</button>`;
+  document.getElementById('backdrop').classList.add('on');
+  sheet.classList.add('on');
+  document.getElementById('closeSheet').addEventListener('click', closeSheet);
+  sheet.querySelectorAll('.bitem').forEach(row => {
+    row.style.cursor = 'pointer';
+    row.addEventListener('click', () => openSheet(c.ing[+row.dataset.i]));
+  });
+}
+
 function closeSheet(){
   document.getElementById('backdrop').classList.remove('on');
   document.getElementById('sheet').classList.remove('on');
@@ -541,6 +684,8 @@ document.getElementById('tabs').addEventListener('click', e => {
   if (!t) return;
   state.tab = t.dataset.b;
   state.promo = '전체'; state.cat = '전체'; state.brand = '전체';
+  document.getElementById('q').placeholder = state.tab === 'COMBO'
+    ? '조합·재료로 찾기 (예: 마크정식, 스팸)' : '상품명으로 찾기 (예: 맥주, 라면)';
   renderTabs(); renderChips(); renderGrid();
   window.scrollTo({top:0, behavior:'smooth'});
 });
