@@ -18,7 +18,7 @@
   python collect_kr.py                 # 수집만 (research/ 에 저장)
   python collect_kr.py --push          # 수집 후 git add/commit/push (PC 에 클론이 있을 때)
   python collect_kr.py --brand cu      # 한 브랜드만 (cu|seven|catalog)
-  python collect_kr.py --pages 99      # 페이지 상한(기본 60)
+  python collect_kr.py --pages 99      # 페이지 상한(기본 200 · 빈 페이지가 나오면 거기서 멈춘다)
 
 종료 코드
   0  두 브랜드 모두 정상
@@ -392,7 +392,7 @@ def collect_seven(pages_max):
 def collect_catalog():
     """세븐 앱 카탈로그(상품명 → 사진 파일). 4장이면 끝(2026-12-12: 7,835건)."""
     cat, pages = [], 0
-    for page in range(0, 12):
+    for page in range(0, 30):   # 페이지당 2,000건 × 30 = 6만건까지 (빈 페이지가 나오면 멈춘다)
         try:
             raw = get(SV_CATALOG.format(page=page, size=2000))
         except Exception as e:
@@ -470,7 +470,7 @@ def git_push(paths):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--brand', choices=['cu', 'seven', 'catalog', 'all'], default='all')
-    ap.add_argument('--pages', type=int, default=60)
+    ap.add_argument('--pages', type=int, default=200)
     ap.add_argument('--push', action='store_true')
     ap.add_argument('--dry', action='store_true', help='저장하지 않고 건수만 확인(설치 후 시험용)')
     a = ap.parse_args()

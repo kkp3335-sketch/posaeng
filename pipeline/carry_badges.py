@@ -45,7 +45,8 @@ def ask(code):
 def main():
     budget = float(sys.argv[sys.argv.index('--budget') + 1]) if '--budget' in sys.argv else 240
     t0 = time.time()
-    prev = json.load(open(PREV))
+    # 첫 실행(어제 병합본이 아직 없을 때)에는 재확인할 '어제 행사'가 없으므로 빈 값으로 시작한다
+    prev = json.load(open(PREV)) if os.path.exists(PREV) else {}
     disc = json.load(open(os.path.join(GS, 'discovered.json')))
     pl = json.load(open(os.path.join(GS, 'pool_live.json')))
     today = set(disc) | set(pl)
