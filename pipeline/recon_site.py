@@ -35,22 +35,33 @@ def norm(s):
 
 
 def official():
-    """(브랜드, 정규화 이름, 가격) 다중집합."""
+    """(브랜드, 정규화 이름, 가격) 다중집합 — build_all.dedupe 와 같은 규칙으로 중복을 한 번만 센다.
+
+    (세븐 1+1·2+1 목록에 같은 이름·가격이 두 번 오는 상품이 있어, build_all 이 하나만 남긴다.
+     여기서 중복을 세면 그 차이만큼 '누락'으로 잘못 잡힌다.)
+    """
     c = collections.Counter()
     gs, _ = load_gs25()
     gs += carry_gs25(gs)
-    for r in gs:
-        c[('GS25', norm(disp(r['name'])), r['price'])] += 1
+    rows_by_brand = [('GS25', gs)]
     for brand, fn in (('CU', 'cu_live/collect.json'), ('7ELEVEN', 'seven_live/collect.json')):
         p = os.path.join(RES, fn)
         if not os.path.exists(p):
             continue
         d = json.load(open(p))
-        for it in d.get('items') or []:
-            name = (it.get('name') or '').strip()
-            price = int(it.get('price') or 0)
-            if name and price > 0:
-                c[(brand, norm(disp(name)), price)] += 1
+        rows_by_brand.append((brand, d.get('items') or []))
+    for brand, rows in rows_by_brand:
+        seen = set()
+        for r in rows:
+            name = (r.get('name') or '').strip()
+            price = int(r.get('price') or 0)
+            if not name or price <= 0:
+                continue
+            dk = (brand, re.sub(r'\s+', '', name), price)
+            if dk in seen:
+                continue
+            seen.add(dk)
+            c[(brand, norm(disp(name)), price)] += 1
     return c
 
 
@@ -63,6 +74,8 @@ def published():
     for r in d.get('products') or []:
         if r.get('tk') == 'pop':
             continue          # 인기 탭은 같은 상품의 복제 카드 — 대조는 브랜드 탭 기준
+        if r.get('bg'):
+            continue          # 묶음 대표 카드(조건 문구)는 상품이 아니다 — 묶음 안 상품은 아래 bundles 에서 센다
         c[(r['b'], norm(r['n']), r['p'])] += 1
     for group in d.get('bundles') or []:
         for m in group:
