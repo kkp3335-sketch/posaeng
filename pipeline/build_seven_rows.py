@@ -13,6 +13,8 @@
   목록 사진(/upload/product/...)은 www.7-eleven.co.kr 이라 해외에서 막힌다.
   카탈로그 사진 파일명은 static.7-elevenapp.co.kr/products/images/<파일> 로 **해외 200**.
   그래서 카탈로그(이름→파일)로 잇고, 짝이 없으면 사진 없이 둔다(지어내지 않는다).
+  우선순위: seven_api(앱 카탈로그) → seven_web(PC 가 한국 IP 로 받아 둔 공식 사이트 사진, img_src/seven_web/)
+            → 나중에 build_all 이 CU·GS25 사진 교차 매칭으로 빈칸만 마지막에 채운다.
 
 짝짓기 규칙(옛 seven_api_shots.py 와 같다)
   정규화 이름 완전 일치 → 접두어 일치(10자 이상·후보 1개·가격까지 같을 때만)
@@ -28,6 +30,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
+
+from collect_kr import seven_web_name
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE, '..'))
@@ -224,20 +228,28 @@ def main():
     json.dump(idx, open(IDX, 'w'), ensure_ascii=False)
     print('세븐 사진 새로 받음', ok, '· 실패', bad, '· 인덱스', len(idx))
 
-    rows, withimg = [], 0
+    webdir = os.path.join(SRC, 'seven_web')
+    rows, withimg, withweb = [], 0, 0
     for it in items:
         k = norm(it.get('name'))
         img = idx.get(k, '')
         if img:
-            withimg += 1
             img = 'seven_api/' + img      # 파일은 img_src/seven_api/ 에 있다 — build_site 가 img_src 기준으로 읽는다
+        else:
+            # PC(한국 IP)가 받아 둔 세븐 공식 사이트 사진 — seven_api 다음 우선순위
+            wfn = seven_web_name(it)
+            if os.path.exists(os.path.join(webdir, wfn)) and os.path.getsize(os.path.join(webdir, wfn)) > 0:
+                img = 'seven_web/' + wfn
+                withweb += 1
+        if img:
+            withimg += 1
         rows.append(dict(code=it.get('code') or f"7eleven:{k}:{it.get('price')}",
                          name=(it.get('name') or '').strip(), price=int(it.get('price') or 0),
                          promo=it.get('promo') or '', orig=it.get('orig'),
                          gift=it.get('gift') or '', img=img,
                          isNew=bool(it.get('isNew')), likes=it.get('likes') or 0))
     json.dump(rows, open(ROWS, 'w'), ensure_ascii=False)
-    print(f'세븐 행 {len(rows)}건 (사진 {withimg}건) → {os.path.relpath(ROWS, ROOT)}')
+    print(f'세븐 행 {len(rows)}건 (사진 {withimg}건 · 공식웹 {withweb}건) → {os.path.relpath(ROWS, ROOT)}')
     return 0
 
 

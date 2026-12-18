@@ -486,6 +486,49 @@ def load_seven_rows():
     return rows
 
 
+def _cross_norm(s):
+    """교차 브랜드 사진 매칭용 이름 키 — 전각→반각(NFKC), 대문자, 공백 제거.
+
+    용량·숫자·맛 구분은 그대로 남긴다 → 500ml 와 1.5L, 딸기와 초코, 4입과 낱개는 절대 같아지지 않는다.
+    괄호 안 내용(예: (1입), (조앤프렌즈))도 지우지 않는다 — 빼빼로 조앤프렌즈를 다른 팀 에디션과 섞지 않기 위해서다.
+    """
+    import unicodedata
+    return re.sub(r'\s+', '', unicodedata.normalize('NFKC', s or '').upper())
+
+
+def cross_match_seven(sv, cu, gs, src=None):
+    """세븐 사진이 빈 상품만, 같은 날 수집된 CU·GS25 상품 중 정규화 이름이 **정확히 같은** 것의 사진을 빌려 쓴다.
+
+    우선순위 seven_api → seven_web → 이 교차 매칭의 마지막 단계 — sv['img'] 가 아직 비어 있는 행만 채운다.
+    사진 파일이 img_src 에 실제로 있는 행만 후보로 삼는다(깨진 사진 방지).
+    같은 이름이 여러 개(브랜드·가격·에디션 차이)면 같은 가격 → CU → GS25 → 파일명 순으로 결정적으로 고른다.
+    """
+    src = src or SRC
+    by = {}
+    for r in cu + gs:
+        k = _cross_norm(r.get('name'))
+        img = r.get('img') or ''
+        if not k or not img:
+            continue
+        if not os.path.exists(os.path.join(src, img)):
+            continue
+        by.setdefault(k, []).append(r)
+    filled = 0
+    for r in sv:
+        cur_img = r.get('img') or ''
+        if cur_img and os.path.exists(os.path.join(src, cur_img)):
+            continue                      # seven_api / seven_web 사진이 이미 있다
+        cands = by.get(_cross_norm(r.get('name')))
+        if not cands:
+            continue
+        best = sorted(cands, key=lambda c: (c.get('price') != r.get('price'),
+                                           0 if c.get('brand') == 'CU' else 1,
+                                           c.get('img') or ''))[0]
+        r['img'] = best['img']
+        filled += 1
+    return filled
+
+
 def load_prev_seven():
     """세븐 PDF가 아직 없을 때, 지금 배포된 페이지(index.html)의 세븐 기록을 그대로 쓴다.
     (2026-12-12 대조로 '현재 목록과 일치'를 확인한 12/11 수집분)"""
@@ -562,6 +605,12 @@ def main():
     print('GS25', len(gs), 'CU', len(cu), '7ELEVEN', len(sv))
     n = fetch_gs25_images(gs)
     print('GS25 사진 신규', n)
+
+    # 세븐 사진 빈칸 마지막 채우기 — 같은 날 CU·GS25 상품 중 이름이 정확히 같은 것의 사진을 공유한다
+    # (우선순위: seven_api → seven_web → 이 교차 매칭). 사진을 지어내지 않는다.
+    n_cross = cross_match_seven(sv, cu, gs)
+    if n_cross:
+        print('세븐 사진 CU·GS25 교차 매칭', n_cross, '건')
 
     for r in sv:
         if r.get('likes') is None:

@@ -19,6 +19,8 @@
   python collect_kr.py --push          # 수집 후 git add/commit/push (PC 에 클론이 있을 때)
   python collect_kr.py --brand cu      # 한 브랜드만 (cu|seven|catalog)
   python collect_kr.py --pages 99      # 페이지 상한(기본 200 · 빈 페이지가 나오면 거기서 멈춘다)
+  python collect_kr.py --fetch-seven-images   # 세븐 공식 사진(img_src/seven_web/)만 천천히 내려받기
+                                        #   — 한국 IP PC 전용. GITHUB_ACTIONS 에서는 실행하지 않는다.
 
 종료 코드
   0  두 브랜드 모두 정상
@@ -26,7 +28,9 @@
      직전 데이터를 유지한다.
 """
 import argparse
+import glob
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -36,6 +40,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -57,6 +62,18 @@ CU_CONDS = [('23', '1+1'), ('24', '2+1')]
 SV_BASE = 'https://www.7-eleven.co.kr/product/listMoreAjax.asp?intPageSize=100&intCurrPage={page}&pTab={tab}'
 SV_TABS = [('1', '1+1'), ('2', '2+1'), ('4', '할인'), ('3', '덤증정')]
 SV_CATALOG = 'https://new.7-elevenapp.co.kr/api/v1/product/pages?page={page}&size=2000'
+SV_IMG_BASE = 'https://www.7-eleven.co.kr'
+SV_WEB_DIR = os.path.join(ROOT, 'img_src', 'seven_web')
+
+
+def seven_web_name(it):
+    """img_src/seven_web/ 에 저장하는 세븐 공식 사진 파일명 — 상품코드 기준이라 늘 같다(중복 다운로드 방지)."""
+    it = it or {}
+    code = re.sub(r'[^0-9A-Za-z_-]', '', str(it.get('code') or ''))[:20]
+    if not code:
+        src = str(it.get('img_path') or it.get('name') or '')
+        code = hashlib.md5(src.encode('utf-8')).hexdigest()[:10]
+    return f'svweb_{code}.jpg'
 
 
 # ───────────────────────────── HTTP ─────────────────────────────
@@ -287,6 +304,11 @@ class SevenParser(HTMLParser):
                 self.section = 'gift'
         elif tag == 'img':
             src = a.get('src') or ''
+            # 목록은 대부분 src 에 /upload/product/... 를 주지만, 지연 로딩 속성에만 있는 경우도 받아 둔다.
+            for attr in ('data-src', 'data-original', 'data-lazy-src'):
+                v = a.get(attr) or ''
+                if '/upload/product/' not in src and '/upload/product/' in v:
+                    src = v
             alt = a.get('alt') or ''
             if self.section == 'gift':
                 if alt and not re.fullmatch(r'[0-9]+', alt) and not self.cur['gift']:
@@ -422,6 +444,222 @@ def collect_catalog():
     return cat, pages, []
 
 
+# ────────────────────── 세븐 공식 사진 (한국 IP PC) ──────────────────────
+def _catalog_date(path, d):
+    """카탈로그의 수집일(YYYY-MM-DD) — build_seven_rows._cat_date 와 같은 규칙."""
+    if isinstance(d, dict):
+        m = re.match(r'\d{4}-\d{2}-\d{2}', str(d.get('fetched_at') or ''))
+        if m:
+            return m.group(0)
+    m = re.search(r'seven_catalog_(\d{8})', os.path.basename(path))
+    if m:
+        y = m.group(1)
+        return f'{y[:4]}-{y[4:6]}-{y[6:]}'
+    return ''
+
+
+def load_latest_catalog():
+    """research/seven_live/seven_catalog*.json 중 가장 새 수집일의 카탈로그 항목 목록."""
+    live = os.path.join(RES, 'seven_live')
+    paths = [os.path.join(live, 'seven_catalog.json')] + sorted(glob.glob(os.path.join(live, 'seven_catalog_*.json')))
+    cands = []
+    for p in paths:
+        if not os.path.exists(p):
+            continue
+        try:
+            d = json.load(open(p, encoding='utf-8'))
+        except Exception:
+            continue
+        rows = (d.get('catalog') or d.get('items') or []) if isinstance(d, dict) else d
+        if isinstance(rows, list) and rows:
+            cands.append((_catalog_date(p, d), 1 if p.endswith('seven_catalog.json') else 0, rows))
+    if not cands:
+        return []
+    return max(cands, key=lambda x: (x[0], x[1]))[2]
+
+
+def catalog_covered(cat, names, price):
+    """카탈로그 사진이 붙는 상품 이름 집합 — build_seven_rows.build_map 과 같은 규칙.
+
+    완전 일치 우선, 접두어는 10자 이상·후보 1개·가격까지 같을 때만(4입/낱개를 잡지 않는다).
+    """
+    byname = {}
+    for c in cat:
+        k = norm(c.get('name') or '')
+        if k:
+            byname.setdefault(k, []).append(c)
+    m = set()
+    for k in names:
+        if k in byname:
+            m.add(k)
+            continue
+        hits = [ck for ck in byname if len(ck) >= 10 and (k.startswith(ck) or ck.startswith(k))]
+        if len(hits) == 1:
+            c = byname[hits[0]][0]
+            cp = c.get('price')
+            if cp and price.get(k) and int(cp) != int(price[k]):
+                continue
+            m.add(k)
+    return m
+
+
+def _pillow():
+    """Pillow Image 모듈. 없으면 PC 에 pip --user 로 한 번 조용히 설치해 본다(사진을 240px JPG 로 줄이려면 필요)."""
+    try:
+        from PIL import Image
+        return Image
+    except Exception:
+        pass
+    try:
+        print('  Pillow 가 없어 설치를 시도합니다: python -m pip install --user pillow', flush=True)
+        subprocess.run([sys.executable, '-m', 'pip', 'install', '--user', '--quiet', 'pillow'],
+                       check=False, timeout=180)
+    except Exception as e:
+        print('  Pillow 설치 실패:', str(e)[:80], flush=True)
+    try:
+        import importlib
+        import site
+        try:
+            site.addsitedir(site.getusersitepackages())
+        except Exception:
+            pass
+        importlib.invalidate_caches()
+        from PIL import Image
+        return Image
+    except Exception:
+        return None
+
+
+def _save_square(Image, raw, path, size=240):
+    """받은 사진을 흰배경 정사각 240px JPEG 로 저장(build_seven_rows.square 와 같은 규격)."""
+    im = Image.open(io.BytesIO(raw))
+    im.draft('RGB', (size * 2, size * 2))
+    if im.mode in ('RGBA', 'LA', 'P'):
+        im = im.convert('RGBA')
+        bg = Image.new('RGB', im.size, 'white')
+        bg.paste(im, mask=im.split()[-1])
+        im = bg
+    else:
+        im = im.convert('RGB')
+    if min(im.size) < 60:
+        return False
+    s = size / max(im.size)
+    im = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
+    canvas = Image.new('RGB', (size, size), 'white')
+    canvas.paste(im, ((size - im.width) // 2, (size - im.height) // 2))
+    canvas.save(path, 'JPEG', quality=88)
+    return True
+
+
+def fetch_seven_images():
+    """세븐 공식 사진(www.7-eleven.co.kr/upload/product/...)을 img_src/seven_web/ 에 내려받는다.
+
+    · 한국 IP(주환님 PC) 전용 — GITHUB_ACTIONS 에서는 실행하지 않는다.
+    · 앱 카탈로그(seven_catalog)에 사진이 없는(= seven_api 사진이 안 붙는) 상품만,
+      목록 HTML 이 준 공식 이미지 경로(img_path)가 있는 것만 고른다(디폴트 이미지는 img_path 가 없다).
+    · 파일명은 상품코드 기준 svweb_<코드>.jpg — 이미 img_src/seven_web/ 에 있으면 건너뛴다.
+    · 천천히: 동시 3개씩, 묶음 사이에 쉬며 내려받아 사이트에 부담을 주지 않는다.
+    """
+    if os.environ.get('GITHUB_ACTIONS'):
+        print('[세븐 공식 사진] GITHUB_ACTIONS 에서는 실행하지 않습니다(한국 IP PC 전용)', flush=True)
+        return 0
+    collect = os.path.join(RES, 'seven_live', 'collect.json')
+    if not os.path.exists(collect):
+        print('[세븐 공식 사진] 세븐 수집 파일 없음:', os.path.relpath(collect, ROOT), flush=True)
+        return 1
+    data = json.load(open(collect, encoding='utf-8'))
+    items = data.get('items') or []
+    names, price = {}, {}
+    for it in items:
+        k = norm(it.get('name') or '')
+        if k and k not in names:
+            names[k] = it
+            price[k] = it.get('price')
+    cat = load_latest_catalog()
+    covered = catalog_covered(cat, set(names), price)
+
+    todo, already, cov, nopath = [], 0, 0, 0
+    seen_fn = set()
+    for it in items:
+        k = norm(it.get('name') or '')
+        if k in covered:
+            cov += 1                       # 앱 카탈로그 사진이 붙는다(seven_api)
+            continue
+        p = str(it.get('img_path') or '').strip()
+        if not p.startswith('/upload/product/'):
+            nopath += 1                    # 공식 목록에 사진이 없는 상품(디폴트 이미지)
+            continue
+        fn = seven_web_name(it)
+        if fn in seen_fn:
+            continue                       # 같은 상품이 여러 행사 탭에 중복되어도 한 번만 받는다
+        seen_fn.add(fn)
+        dst = os.path.join(SV_WEB_DIR, fn)
+        if os.path.exists(dst) and os.path.getsize(dst) > 0:
+            already += 1                   # 이미 받아 두었다 — 다시 받지도, 다시 커밋하지도 않는다
+            continue
+        todo.append((p, dst, fn))
+    print(f'[세븐 공식 사진] 카탈로그 {len(cat)}건 · 목록 {len(items)}건 · 카탈로그 커버 {cov} '
+          f'· 공식 경로 없음 {nopath} · 이미 있음 {already} · 새로 받을 {len(todo)}', flush=True)
+    if not todo:
+        return 0
+
+    Image = _pillow()
+    if Image is None:
+        print('  [!] Pillow 가 없어 세븐 공식 사진을 건너뜁니다(PC 에서 pip install --user pillow 뒤 다시 실행)', flush=True)
+        return 1
+    os.makedirs(SV_WEB_DIR, exist_ok=True)
+
+    def work(job):
+        p, dst, fn = job
+        url = SV_IMG_BASE + p
+        last = None
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, headers={
+                    'User-Agent': UA,
+                    'Referer': 'https://www.7-eleven.co.kr/product/presentList.asp',
+                })
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    raw = r.read()
+                if len(raw) < 500:
+                    last = f'작은 응답 {len(raw)}B'
+                    break
+                tmp = dst + '.part'
+                if _save_square(Image, raw, tmp):
+                    os.replace(tmp, dst)
+                    return fn, None
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                return fn, 'small'
+            except Exception as e:
+                last = str(e)[:60]
+                time.sleep(1.5 * (attempt + 1))
+        return fn, last
+
+    ok = bad = 0
+    fails = []
+    for i in range(0, len(todo), 3):
+        chunk = todo[i:i + 3]
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            for fn, err in ex.map(work, chunk):
+                if err:
+                    bad += 1
+                    fails.append((fn, err))
+                else:
+                    ok += 1
+        done = min(i + 3, len(todo))
+        if done % 30 == 0 or done == len(todo):
+            print(f'  {done}/{len(todo)} 받음 {ok} · 실패 {bad}', flush=True)
+        if done < len(todo):
+            time.sleep(0.8)
+    print(f'세븐 공식 사진 새로 받음 {ok} · 실패 {bad} · 폴더 {os.path.relpath(SV_WEB_DIR, ROOT)}', flush=True)
+    for fn, err in fails[:8]:
+        print('  fail', fn, err, flush=True)
+    return 0
+
+
 # ───────────────────────────── 저장 ─────────────────────────────
 def norm(s):
     return re.sub(r'\s+', '', s or '')
@@ -478,7 +716,14 @@ def main():
     ap.add_argument('--pages', type=int, default=200)
     ap.add_argument('--push', action='store_true')
     ap.add_argument('--dry', action='store_true', help='저장하지 않고 건수만 확인(설치 후 시험용)')
+    ap.add_argument('--fetch-seven-images', action='store_true',
+                    help='세븐 공식 사진(img_src/seven_web/)만 내려받는다 — 한국 IP PC 전용, GITHUB_ACTIONS 에서는 건너뛴다')
     a = ap.parse_args()
+    if a.fetch_seven_images:
+        if os.environ.get('GITHUB_ACTIONS'):
+            print('[세븐 공식 사진] GITHUB_ACTIONS 에서는 실행하지 않습니다(한국 IP PC 전용)', flush=True)
+            return 0
+        return fetch_seven_images()
     today = time.strftime('%Y-%m-%d')
     now = time.strftime('%Y-%m-%d %H:%M:%S')
     bad = 0

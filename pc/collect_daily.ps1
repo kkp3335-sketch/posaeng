@@ -86,8 +86,18 @@ Log "파이썬: $py"
 $code = $LASTEXITCODE
 Log "collect_kr.py 종료 코드: $code (0=정상, 3=한 브랜드 실패)"
 
+# 4-1) 세븐 공식 사진 — 앱 카탈로그에 없는 상품만, 이미 있으면 건너뛰고 새것만 천천히 받는다
+#      (한국 IP PC 전용. GITHUB_ACTIONS 환경변수가 있으면 collect_kr.py 가 스스로 건너뛴다)
+& $py (Join-Path $RepoPath 'pipeline\collect_kr.py') --fetch-seven-images 2>&1 | ForEach-Object { Log $_ }
+Log "세븐 공식 사진 종료 코드: $LASTEXITCODE"
+
 # 5) 올리기 — 실패한 브랜드가 있어도 받은 것만 올린다(Actions 가 나머지를 직전 것으로 유지)
 $paths = @('research/cu_live/collect.json', 'research/seven_live/collect.json', 'research/seven_live/seven_catalog.json', 'research/collect.json')
+$webDir = Join-Path $RepoPath 'img_src\seven_web'
+if (Test-Path $webDir) {
+    $webFiles = @(Get-ChildItem -Path $webDir -File -ErrorAction SilentlyContinue)
+    if ($webFiles.Count -gt 0) { $paths += 'img_src/seven_web' }
+}
 git add $paths 2>&1 | ForEach-Object { Log "git add: $_" }
 git diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {

@@ -1,6 +1,9 @@
 # ── 빌드·수집 산출물 (저장소에 넣지 않는다) ─────────────────────────
 # 사진 원본 캐시: Actions 캐시(img_src)로만 보관. 없으면 그날 새로 받는다.
-img_src/
+# 예외: img_src/seven_web/ — 원격 PC 가 한국 IP 로 받아 둔 세븐 공식 사이트 사진(작은 240px JPG).
+#         내일 새벽 PC 가 이 파일들을 커밋·푸시해 Actions 가 여기서 읽는다.
+img_src/*
+!img_src/seven_web/
 
 # 조립 결과·배포 사이트: Pages 아티팩트로만 나간다
 site/

@@ -46,15 +46,15 @@ GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사�
 
 | 파일 | 어디서 도나 | 하는 일 |
 |---|---|---|
-| `pipeline/collect_kr.py` | **PC(한국)** | CU·세븐 목록 + 세븐 앱 카탈로그 → `research/*/collect.json` (표준 라이브러리만) |
+| `pipeline/collect_kr.py` | **PC(한국)** | CU·세븐 목록 + 세븐 앱 카탈로그 → `research/*/collect.json` (표준 라이브러리만). `--fetch-seven-images` 는 앱 카탈로그에 없는 세븐 상품의 **공식 사이트 사진**(`/upload/product/...`)을 `img_src/seven_web/` 에 240px JPG 로 천천히(동시 3) 받는다 — 이미 있으면 건너뜀, Actions 에서는 실행 안 함 |
 | `pc/설치_윈도우.bat` | PC | 파이썬·깃 확인 → 저장소 준비(빈 저장소면 설치 폴더를 첫 커밋으로 push) → 예약 작업 등록 → 시험 수집 |
 | `pc/install_task.ps1` | PC | 작업 스케줄러 등록(매일 00:00 · 로그온 시) |
-| `pc/collect_daily.ps1` | PC | 저장소 최신화 → 오늘 했으면 종료 → 수집 → commit/push → 로그 |
+| `pc/collect_daily.ps1` | PC | 저장소 최신화 → 오늘 했으면 종료 → 수집 → **세븐 공식 사진**(`--fetch-seven-images`) → commit/push(`img_src/seven_web` 포함) → 로그 |
 | `pipeline/check_kr_data.py` | Actions | 오늘 수집분·건수 확인. 없으면 **25분짜리 GS25 수집을 시작하지 않는다** |
 | `pipeline/collect_gs25.py`, `gs25_daily.py`, `carry_badges.py`, `merge_gs25.py` | Actions | GS25 행사 상품(2,800여 건) 수집·병합 |
 | `pipeline/fetch_cu_images.py` | Actions | CU 사진 CDN → `img_src/cu_<ID>.jpg` (투명 PNG는 흰 배경) |
-| `pipeline/build_seven_rows.py` | Actions | 세븐 카탈로그로 사진 연결 → `seven_rows.json` |
-| `pipeline/build_all.py` | Actions | 3사 조립 → `research/products_full.json` (묶음·교차증정·인기 포함) |
+| `pipeline/build_seven_rows.py` | Actions | 세븐 사진 연결: `seven_api`(앱 카탈로그) → `seven_web`(PC 가 받아 둔 공식 사이트 사진) → `seven_rows.json` |
+| `pipeline/build_all.py` | Actions | 3사 조립 → `research/products_full.json` (묶음·교차증정·인기 포함). 세븐 사진이 아직 빈 상품은 같은 날 CU·GS25 중 정규화 이름이 정확히 같은 상품의 사진을 빌려 쓴다(우선순위 마지막) |
 | `pipeline/build_site.py` | Actions | `site/data.json` + 스프라이트 + `index.html` (+ 개인정보처리방침 복사). 꿀조합은 `build_combos.py` 가 그날 수집분으로 매번 새로 계산한다 |
 | `pipeline/build_combos.py`, `pipeline/combos.json` | Actions | 꿀조합 레시피(이름만) ↔ 그날 행사 상품·카탈로그를 맞춰 가격·행사 배지 갱신(안 맞는 재료는 그날 보류) |
 | `pipeline/recon_site.py` | Actions | 공식 목록 ↔ 배포 목록 대조. **불일치면 exit 2 → 배포 안 함** |
@@ -91,6 +91,7 @@ GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사�
 ```bash
 python3 pipeline/tests/test_parsers.py       # 파서(픽스처)
 python3 pipeline/collect_kr.py --brand cu --pages 2   # 한국 IP에서만
+python3 pipeline/collect_kr.py --fetch-seven-images  # 한국 IP PC에서만(세븐 공식 사진 → img_src/seven_web/)
 python3 pipeline/fetch_cu_images.py
 python3 pipeline/build_seven_rows.py
 python3 pipeline/build_all.py
