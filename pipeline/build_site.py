@@ -378,7 +378,7 @@ function inApp(){
 }
 inApp(); window.addEventListener('hashchange', inApp);
 '''
-    html = html.replace('renderTabs(); renderChips(); renderGrid();\nrestoreViewScroll();\n</script>', boot + '</script>')
+    html = html.replace('normalizeState();\nrenderTabs(); renderChips(); renderGrid();\nrestoreViewScroll();\n</script>', boot + '</script>')
     if 'restoreViewScroll' not in html:
         print('WARN 템플릿 부트 치환 누락 — 데이터가 로드되지 않을 수 있다')
     # 앱 안에서는 웹 광고 자리를 숨긴다(네이티브 애드몹 배너가 대신 들어간다)

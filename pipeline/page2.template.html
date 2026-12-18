@@ -440,15 +440,19 @@ function currentList(){
 }
 
 // 저장해 둔 필터가 오늘 데이터에 없는 값이면(행사 종료·카테고리 변화) '전체'로 되돌린다.
+// 데이터가 아직 로드되기 전(앱 모드: fetch 전 P·C 가 비어 있음)에는 아무것도 바꾸지 않는다.
 function normalizeState(){
   if (state.tab === 'COMBO'){
+    if (!C.length) return;
     if (state.brand !== '전체' && !C.some(c => c.bn === state.brand)) state.brand = '전체';
     if (state.cat !== '전체' && !C.some(c => c.ct === state.cat)) state.cat = '전체';
     state.promo = '전체';
   } else if (state.tab === 'NEW'){
+    if (!P.length) return;
     if (state.brand !== '전체' && !tabItems('NEW').some(p => p.b === state.brand)) state.brand = '전체';
     state.promo = '전체'; state.cat = '전체';
   } else {
+    if (!P.length) return;
     const list = tabItems(state.tab);
     if (state.promo !== '전체' && !list.some(p => p.pr === state.promo)) state.promo = '전체';
     if (state.cat !== '전체' && !list.some(p => p.c === state.cat)) state.cat = '전체';
