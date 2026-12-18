@@ -32,6 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
 from collect_kr import seven_web_name
+from name_twin import TwinIndex
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE, '..'))
@@ -149,16 +150,35 @@ def load_catalog():
 
 
 def build_map(cat, names, price):
-    """정규화 이름 → 카탈로그 행. 완전 일치 우선, 접두어는 유일 + 가격 같을 때만."""
+    """정규화 이름 → 카탈로그 행. 완전 일치 → 표기만 다른 이름 → 접두어(유일 + 가격 같을 때만).
+
+    표기만 다른 이름(name_twin 1등급: `컵티라미수 100ml` ↔ `하겐)컵티라미수100ml`,
+    `New비비고…` ↔ `CJ)비비고…`)까지 잇는다. 캔·병 표기만 다른 2등급은 가격까지 같을 때만.
+    후보 이름이 서로 다르면(어느 상품인지 확실치 않으면) 잇지 않는다.
+    """
     byname = {}
     for c in cat:
         k = norm(c.get('name'))
         if k:
             byname.setdefault(k, []).append(c)
+    twin = TwinIndex()
+    for c in cat:
+        if c.get('name'):
+            twin.add(c['name'], c)
     m = {}
     for k in names:
         if k in byname:
             m[k] = byname[k][0]
+            continue
+        cands = []
+        for c, lv in twin.lookup(k):
+            if lv >= 2 and (c.get('price') is None or price.get(k) is None
+                            or int(c['price']) != int(price[k])):
+                continue            # 캔·병 표기만 다른 경우는 가격이 같아야 같은 상품으로 본다
+            cands.append(c)
+        pick = _pick_same(cands, price.get(k))
+        if pick is not None:
+            m[k] = pick
             continue
         hits = [ck for ck in byname if len(ck) >= 10 and (k.startswith(ck) or ck.startswith(k))]
         if len(hits) == 1:
@@ -168,6 +188,19 @@ def build_map(cat, names, price):
                 continue            # 4입/낱개처럼 다른 상품을 잡는다 — 사진 없이 둔다
             m[k] = c
     return m
+
+
+def _pick_same(cands, pr):
+    """표기만 다른 후보 중 하나 — 같은 가격이 먼저, 후보 이름이 서로 다르면 잇지 않는다."""
+    if not cands:
+        return None
+    same_price = [c for c in cands if pr is not None and c.get('price') is not None
+                  and int(c['price']) == int(pr)]
+    pool = same_price or cands
+    if len({norm(c.get('name')) for c in pool}) > 1:
+        return None
+    return sorted(pool, key=lambda c: (c.get('price') != pr, c.get('imgFile') or '',
+                                       c.get('name') or ''))[0]
 
 
 def main():
@@ -229,27 +262,35 @@ def main():
     print('세븐 사진 새로 받음', ok, '· 실패', bad, '· 인덱스', len(idx))
 
     webdir = os.path.join(SRC, 'seven_web')
-    rows, withimg, withweb = [], 0, 0
+    rows, withimg, withweb, withtwin = [], 0, 0, 0
     for it in items:
         k = norm(it.get('name'))
         img = idx.get(k, '')
-        if img:
+        cand = m.get(k)
+        # 카탈로그 이름이 목록 이름과 '표기까지' 같은지 — 다르면(표기 차이로 이은 짝) 공식 사이트 사진이 더 정확하다
+        exact = cand is not None and norm(cand.get('name') or '') == k
+        wfn = seven_web_name(it)
+        web = os.path.join(webdir, wfn)
+        has_web = os.path.exists(web) and os.path.getsize(web) > 0
+        if img and exact:
             img = 'seven_api/' + img      # 파일은 img_src/seven_api/ 에 있다 — build_site 가 img_src 기준으로 읽는다
-        else:
-            # PC(한국 IP)가 받아 둔 세븐 공식 사이트 사진 — seven_api 다음 우선순위
-            wfn = seven_web_name(it)
-            if os.path.exists(os.path.join(webdir, wfn)) and os.path.getsize(os.path.join(webdir, wfn)) > 0:
-                img = 'seven_web/' + wfn
-                withweb += 1
-        if img:
             withimg += 1
+        elif has_web:
+            # PC(한국 IP)가 받아 둔 세븐 공식 사진 — 그 상품코드의 사진이라 표기 차이 짝보다 정확하다
+            img = 'seven_web/' + wfn
+            withimg += 1
+            withweb += 1
+        elif img:
+            img = 'seven_api/' + img
+            withimg += 1
+            withtwin += 1
         rows.append(dict(code=it.get('code') or f"7eleven:{k}:{it.get('price')}",
                          name=(it.get('name') or '').strip(), price=int(it.get('price') or 0),
                          promo=it.get('promo') or '', orig=it.get('orig'),
                          gift=it.get('gift') or '', img=img,
                          isNew=bool(it.get('isNew')), likes=it.get('likes') or 0))
     json.dump(rows, open(ROWS, 'w'), ensure_ascii=False)
-    print(f'세븐 행 {len(rows)}건 (사진 {withimg}건 · 공식웹 {withweb}건) → {os.path.relpath(ROWS, ROOT)}')
+    print(f'세븐 행 {len(rows)}건 (사진 {withimg}건 · 공식웹 {withweb}건 · 표기차이 짝 {withtwin}건) → {os.path.relpath(ROWS, ROOT)}')
     return 0
 
 

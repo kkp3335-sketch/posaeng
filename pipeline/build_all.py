@@ -20,6 +20,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.normpath(os.path.join(BASE, '..', 'research'))
 SRC = os.path.normpath(os.path.join(BASE, '..', 'img_src'))
 sys.path.insert(0, BASE)
+from name_twin import TwinIndex          # noqa: E402  표기만 다른 같은 상품 잇기
 
 COLLECTED = '2026-12-11'
 _meta = os.path.join(RES, 'collect.json')
@@ -497,36 +498,66 @@ def _cross_norm(s):
 
 
 def cross_match_seven(sv, cu, gs, src=None):
-    """세븐 사진이 빈 상품만, 같은 날 수집된 CU·GS25 상품 중 정규화 이름이 **정확히 같은** 것의 사진을 빌려 쓴다.
+    """세븐 사진이 빈 상품만, 같은 날 수집된 CU·GS25 상품 중 **같은 상품**의 사진을 빌려 쓴다.
 
     우선순위 seven_api → seven_web → 이 교차 매칭의 마지막 단계 — sv['img'] 가 아직 비어 있는 행만 채운다.
     사진 파일이 img_src 에 실제로 있는 행만 후보로 삼는다(깨진 사진 방지).
-    같은 이름이 여러 개(브랜드·가격·에디션 차이)면 같은 가격 → CU → GS25 → 파일명 순으로 결정적으로 고른다.
+    같은 상품인지 보는 두 단계:
+      1) 표기까지 같은 이름(NFKC·대문자·공백 제거)
+      2) 표기만 다른 이름(`140` vs `140ml`, `롯데)`·`CJ)` 제조사 접두어, `NEW` 접두어) — name_twin 규칙.
+         캔·병 표기만 다른 경우(name_twin 등급 2)는 가격까지 같을 때만 쓴다.
+    후보가 여럿이면 같은 가격 → CU → GS25 → 파일명 순으로 결정적으로 고르고, 후보 이름이 서로 다르면 붙이지 않는다.
     """
     src = src or SRC
     by = {}
+    twin = TwinIndex()
     for r in cu + gs:
-        k = _cross_norm(r.get('name'))
         img = r.get('img') or ''
-        if not k or not img:
+        if not img or not os.path.exists(os.path.join(src, img)):
             continue
-        if not os.path.exists(os.path.join(src, img)):
-            continue
-        by.setdefault(k, []).append(r)
+        k = _cross_norm(r.get('name'))
+        if k:
+            by.setdefault(k, []).append(r)
+        twin.add(r.get('name'), r)
     filled = 0
     for r in sv:
         cur_img = r.get('img') or ''
         if cur_img and os.path.exists(os.path.join(src, cur_img)):
             continue                      # seven_api / seven_web 사진이 이미 있다
-        cands = by.get(_cross_norm(r.get('name')))
-        if not cands:
+        best = _cross_pick(by.get(_cross_norm(r.get('name')), []), r)
+        if best is None:
+            best = _cross_pick(_cross_twin_cands(twin, r), r)
+        if best is None:
             continue
-        best = sorted(cands, key=lambda c: (c.get('price') != r.get('price'),
-                                           0 if c.get('brand') == 'CU' else 1,
-                                           c.get('img') or ''))[0]
         r['img'] = best['img']
         filled += 1
     return filled
+
+
+def _cross_twin_cands(twin, r):
+    """표기만 다른 후보 — 등급 2(캔·병만 다름)는 가격까지 같을 때만 후보로 남긴다."""
+    cands = []
+    for c, lv in twin.lookup(r.get('name')):
+        if lv >= 2 and c.get('price') != r.get('price'):
+            continue
+        cands.append(c)
+    return cands
+
+
+def _cross_pick(cands, r):
+    """후보 중 하나를 결정적으로 고른다. 후보 이름이 서로 다르면(어느 상품인지 확실치 않으면) 붙이지 않는다.
+
+    같은 가격 후보가 먼저, 그다음 CU → GS25 → 파일명 순.
+    """
+    if not cands:
+        return None
+    same_price = [c for c in cands if c.get('price') == r.get('price')]
+    pool = same_price or cands
+    if len({_cross_norm(c.get('name')) for c in pool}) > 1:
+        return None
+    return sorted(pool, key=lambda c: (c.get('price') != r.get('price'),
+                                       0 if c.get('brand') == 'CU' else 1,
+                                       c.get('img') or ''))[0]
 
 
 def load_prev_seven():
