@@ -20,7 +20,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.normpath(os.path.join(BASE, '..', 'research'))
 SRC = os.path.normpath(os.path.join(BASE, '..', 'img_src'))
 sys.path.insert(0, BASE)
-from name_twin import TwinIndex          # noqa: E402  표기만 다른 같은 상품 잇기
+from name_twin import TwinIndex, VolumeGuard          # noqa: E402  표기만 다른 같은 상품 잇기
 
 COLLECTED = '2026-12-11'
 _meta = os.path.join(RES, 'collect.json')
@@ -497,21 +497,23 @@ def _cross_norm(s):
     return re.sub(r'\s+', '', unicodedata.normalize('NFKC', s or '').upper())
 
 
-def cross_match_seven(sv, cu, gs, src=None):
-    """세븐 사진이 빈 상품만, 같은 날 수집된 CU·GS25 상품 중 **같은 상품**의 사진을 빌려 쓴다.
+def cross_match_rows(targets, sources, guard_names, src=None):
+    """targets 중 사진이 빈 상품만, sources(사진이 있는 행) 중 **같은 상품**의 사진을 빌려 쓴다.
 
-    우선순위 seven_api → seven_web → 이 교차 매칭의 마지막 단계 — sv['img'] 가 아직 비어 있는 행만 채운다.
-    사진 파일이 img_src 에 실제로 있는 행만 후보로 삼는다(깨진 사진 방지).
+    사진을 지어내지 않는다 — 파일이 img_src 에 실제로 있는 행만 후보로 삼는다(깨진 사진 방지).
     같은 상품인지 보는 두 단계:
       1) 표기까지 같은 이름(NFKC·대문자·공백 제거)
-      2) 표기만 다른 이름(`140` vs `140ml`, `롯데)`·`CJ)` 제조사 접두어, `NEW` 접두어) — name_twin 규칙.
-         캔·병 표기만 다른 경우(name_twin 등급 2)는 가격까지 같을 때만 쓴다.
-    후보가 여럿이면 같은 가격 → CU → GS25 → 파일명 순으로 결정적으로 고르고, 후보 이름이 서로 다르면 붙이지 않는다.
+      2) 표기만 다른 이름 — name_twin 규칙(등급 1~8).
+         등급 2~8 은 가격까지 같을 때만 쓴다. 등급 5·6(어순만 다름), 7·8(한쪽만 용량/숫자 빠짐).
+         등급 7·8 은 같은 핵심 단어에 용량이 다른 후보가 여럿이면(VolumeGuard) 애매하므로 쓰지 않는다.
+    후보가 여럿이면 근거가 가장 강한 등급만 남기고, 같은 가격 → CU → GS25 → 파일명 순으로 결정적으로 고른다.
+    강한 등급 후보 이름이 서로 다르면 붙이지 않는다.
     """
     src = src or SRC
     by = {}
     twin = TwinIndex()
-    for r in cu + gs:
+    guard = VolumeGuard(guard_names)
+    for r in sources:
         img = r.get('img') or ''
         if not img or not os.path.exists(os.path.join(src, img)):
             continue
@@ -520,13 +522,13 @@ def cross_match_seven(sv, cu, gs, src=None):
             by.setdefault(k, []).append(r)
         twin.add(r.get('name'), r)
     filled = 0
-    for r in sv:
+    for r in targets:
         cur_img = r.get('img') or ''
         if cur_img and os.path.exists(os.path.join(src, cur_img)):
-            continue                      # seven_api / seven_web 사진이 이미 있다
+            continue                      # 사진이 이미 있다
         best = _cross_pick(by.get(_cross_norm(r.get('name')), []), r)
         if best is None:
-            best = _cross_pick(_cross_twin_cands(twin, r), r)
+            best = _cross_pick(_cross_twin_cands(twin, r, guard), r)
         if best is None:
             continue
         r['img'] = best['img']
@@ -534,14 +536,44 @@ def cross_match_seven(sv, cu, gs, src=None):
     return filled
 
 
-def _cross_twin_cands(twin, r):
-    """표기만 다른 후보 — 등급 2(캔·병만 다름)는 가격까지 같을 때만 후보로 남긴다."""
-    cands = []
-    for c, lv in twin.lookup(r.get('name')):
+def cross_match_seven(sv, cu, gs, src=None, guard_names=None):
+    """세븐 사진이 빈 상품만, 같은 날 수집된 CU·GS25 상품 중 같은 상품의 사진을 빌려 쓴다.
+
+    우선순위 seven_api → seven_web → 이 교차 매칭의 마지막 단계 — sv['img'] 가 아직 비어 있는 행만 채운다.
+    """
+    names = guard_names if guard_names is not None else [r.get('name') for r in sv + cu + gs]
+    return cross_match_rows(sv, cu + gs, names, src)
+
+
+def cross_match_cu(cu, gs, sv, src=None, guard_names=None):
+    """CU 사진이 빈 상품만, 같은 날 수집된 GS25·세븐 상품 중 같은 상품의 사진을 빌려 쓴다.
+
+    2026-12-18 추가 — CU 목록에서 사진이 빠진 상품(`정식품)검은콩베지밀팩` 1,400원 등)을
+    GS25·세븐의 같은 상품(`정식품)베지밀검은콩팩190ML` 1,400원) 사진으로 잇는다.
+    """
+    names = guard_names if guard_names is not None else [r.get('name') for r in cu + gs + sv]
+    return cross_match_rows(cu, gs + sv, names, src)
+
+
+def _cross_twin_cands(twin, r, guard=None):
+    """표기·어순·숫자 빠짐 차이 후보 — 등급 2 이상은 가격까지 같아야 후보로 남긴다.
+
+    등급 7·8(한쪽만 숫자 빠짐)은 guard 가 '같은 핵심 단어에 용량이 다른 후보가 여럿'이면 뺀다.
+    근거가 가장 강한(등급 숫자가 가장 작은) 후보들만 돌려준다.
+    """
+    got = []
+    for c, lv in twin.lookup(r.get('name'), r.get('price')):
         if lv >= 2 and c.get('price') != r.get('price'):
             continue
-        cands.append(c)
-    return cands
+        if lv >= 7 and guard is not None and guard.ambiguous(r.get('name')):
+            continue
+        got.append((c, lv))
+    if not got:
+        return []
+    base = [x for x in got if x[1] <= 4]
+    pool = base or got
+    best = min(lv for _, lv in pool)
+    return [c for c, lv in pool if lv == best]
 
 
 def _cross_pick(cands, r):
@@ -637,11 +669,16 @@ def main():
     n = fetch_gs25_images(gs)
     print('GS25 사진 신규', n)
 
-    # 세븐 사진 빈칸 마지막 채우기 — 같은 날 CU·GS25 상품 중 이름이 정확히 같은 것의 사진을 공유한다
+    # 세븐 사진 빈칸 마지막 채우기 — 같은 날 CU·GS25 상품 중 같은 상품(표기·어순·숫자 빠짐 포함)의 사진을 공유한다
     # (우선순위: seven_api → seven_web → 이 교차 매칭). 사진을 지어내지 않는다.
-    n_cross = cross_match_seven(sv, cu, gs)
+    guard_names = [r.get('name') for r in cu + gs + sv]
+    n_cross = cross_match_seven(sv, cu, gs, guard_names=guard_names)
     if n_cross:
         print('세븐 사진 CU·GS25 교차 매칭', n_cross, '건')
+    # CU 사진 빈칸도 GS25·세븐의 같은 상품 사진으로 마지막에 채운다 (CU 100%)
+    n_cu = cross_match_cu(cu, gs, sv, guard_names=guard_names)
+    if n_cu:
+        print('CU 사진 GS25·세븐 교차 매칭', n_cu, '건')
 
     for r in sv:
         if r.get('likes') is None:

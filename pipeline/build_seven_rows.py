@@ -32,7 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
 from collect_kr import seven_web_name
-from name_twin import TwinIndex
+from name_twin import TwinIndex, VolumeGuard
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE, '..'))
@@ -153,8 +153,9 @@ def build_map(cat, names, price):
     """정규화 이름 → 카탈로그 행. 완전 일치 → 표기만 다른 이름 → 접두어(유일 + 가격 같을 때만).
 
     표기만 다른 이름(name_twin 1등급: `컵티라미수 100ml` ↔ `하겐)컵티라미수100ml`,
-    `New비비고…` ↔ `CJ)비비고…`)까지 잇는다. 캔·병 표기만 다른 2등급은 가격까지 같을 때만.
-    후보 이름이 서로 다르면(어느 상품인지 확실치 않으면) 잇지 않는다.
+    `New비비고…` ↔ `CJ)비비고…`)까지 잇는다. 2등급 이상(캔·병 표기, 어순만 다름, 한쪽만 숫자 빠짐)은
+    가격까지 같을 때만. 한쪽만 숫자가 빠진 경우(7·8등급)는 같은 핵심 단어에 용량이 다른 후보가 여럿이면
+    (VolumeGuard) 애매하므로 잇지 않는다. 후보 이름이 서로 다르면 잇지 않는다.
     """
     byname = {}
     for c in cat:
@@ -165,21 +166,28 @@ def build_map(cat, names, price):
     for c in cat:
         if c.get('name'):
             twin.add(c['name'], c)
+    guard = VolumeGuard([c.get('name') for c in cat if c.get('name')] + list(names))
     m = {}
     for k in names:
         if k in byname:
             m[k] = byname[k][0]
             continue
-        cands = []
-        for c, lv in twin.lookup(k):
+        got = []
+        for c, lv in twin.lookup(k, price.get(k)):
             if lv >= 2 and (c.get('price') is None or price.get(k) is None
                             or int(c['price']) != int(price[k])):
-                continue            # 캔·병 표기만 다른 경우는 가격이 같아야 같은 상품으로 본다
-            cands.append(c)
-        pick = _pick_same(cands, price.get(k))
-        if pick is not None:
-            m[k] = pick
-            continue
+                continue            # 캔·병·어순·숫자 빠짐은 가격까지 같아야 같은 상품으로 본다
+            if lv >= 7 and guard.ambiguous(k):
+                continue            # 같은 핵심 단어의 다른 용량 후보가 여럿이면 어느 것인지 애매하다
+            got.append((c, lv))
+        if got:
+            base = [x for x in got if x[1] <= 4]
+            pool = base or got
+            best = min(lv for _, lv in pool)
+            pick = _pick_same([c for c, lv in pool if lv == best], price.get(k))
+            if pick is not None:
+                m[k] = pick
+                continue
         hits = [ck for ck in byname if len(ck) >= 10 and (k.startswith(ck) or ck.startswith(k))]
         if len(hits) == 1:
             c = byname[hits[0]][0]

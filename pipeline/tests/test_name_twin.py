@@ -11,7 +11,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')))
-from name_twin import TwinIndex, level, parse, same   # noqa: E402
+from name_twin import TwinIndex, VolumeGuard, level, parse, same   # noqa: E402
 
 # (세븐 쪽 이름, 후보 이름, 기대 등급)
 CASES = [
@@ -50,6 +50,37 @@ CASES = [
     ('PB)바나나우유300ml', '서울)바나나우유300ML', 0),            # 세븐 자체 브랜드
 ]
 
+# (세븐 쪽 이름, 후보 이름, 기대 등급) — **가격이 100% 같을 때만** 쓰는 추가 규칙 (2026-12-18)
+# 5·6 = 어순만 다름 / 7·8 = 한쪽만 용량(숫자)가 빠짐 + 핵심 글자 완전 일치(어순 포함)
+PRICED_CASES = [
+    # ── 5등급: 어순만 다름 (숫자·단위는 같음)
+    ('동원)상상안심육포30g', '동원)상상육포안심30g', 5),
+    ('덴마크)액티브드링킹딸기210ml', '덴마크)드링킹액티브딸기210ML', 5),
+    ('한성)일품촉촉스틱오징어매콤30g', '한성)일품촉촉매콤스틱오징어30G', 5),
+    ('덴마크)액티브드링킹베리믹스210', '덴마크)드링킹액티브베리믹스210', 5),
+    # ── 4등급(기존): 캔·병 + 제조사 다름 — 가격은 부르는 쪽이 걸러 낸다
+    ('디아)기네스논알콜440ml캔', '디아지오)기네스논알콜캔440ML', 4),
+    # ── 7등급: 한쪽만 숫자(용량)가 빠짐 + 핵심 글자 완전 일치(어순 포함)
+    ('정식품)검은콩베지밀팩', '정식품)베지밀검은콩팩190ML', 7),
+    ('빙그레)요맘때바블루베리70ml', '빙그레)요맘때블루베리바', 7),
+    ('빙그레)요맘때콘블루베리150ml', '빙그레)요맘때콘블루베리', 7),
+    ('하림)맥시칸크리스피순살250g', '하림)맥시칸크리스피순살', 7),
+    ('서주)포도젤로바75ml', '서주)포도젤로바', 7),
+    ('동서)오레오오즈바24g', '동서)오레오오즈바', 7),
+    ('매일)바이오그릭파우치허니120g', '매일)바이오그릭파우치허니', 7),
+    # ── 8등급: 한쪽만 숫자 빠짐 + 제조사가 서로 다르게 적힘
+    ('대웅)간편듀얼원샷30ml', '대웅제약)간편듀얼원샷', 8),
+    ('종근당건강)아임비타비타민젤리5', '종건)아임비타비타민젤리', 8),
+    # ── 0: 가격이 같아도 절대 안 되는 것
+    ('엠즈)삿포로330ml캔', '엠즈)삿포로캔350ML', 0),              # 양쪽 숫자 다름
+    ('빙그레)요맘때콘블루베리150ml', '빙그레)요맘때콘블루베리70ml', 0),  # 용량 다름
+    ('빙그레)요맘때콘블루베리150ml', '빙그레)요맘때콘플레인', 0),      # 다른 맛(글자 구성 다름)
+    ('유한)비컴플마그네슘25g', '유한)비컴플마그네슘25ml', 0),         # 단위 다름(G ≠ ML)
+    ('PB)바나나우유300ml', '서울)바나나우유300ML', 0),               # 세븐 자체 브랜드
+    ('초코빼빼로(조앤프렌즈)', '빼빼로(우사하나)초코', 0),             # 에디션 괄호 다름
+    ('CJ)하루낫또 45.5g(2입)', 'CJ)하루낫또(2입)91G', 0),           # 숫자 다름(45.5 vs 91)
+]
+
 
 def main():
     bad = 0
@@ -64,6 +95,22 @@ def main():
         if got != want:
             bad += 1
             print(f'FAIL(뒤집힘)  {b} | {a} → {got} (기대 {want})')
+
+    # 가격이 같을 때만 쓰는 추가 규칙 — 가격을 모르는 기본 level() 은 0 이어야 한다(안전)
+    for a, b, want in PRICED_CASES:
+        got = level(parse(a), parse(b))
+        if got != (want if want <= 4 else 0):
+            bad += 1
+            print(f'FAIL(가격 미확인)  {a} | {b} → {got} (기대 {0 if want > 4 else want})')
+    for a, b, want in PRICED_CASES:
+        got = level(parse(a), parse(b), same_price=True)
+        if got != want:
+            bad += 1
+            print(f'FAIL(가격 같음)  {a} | {b} → {got} (기대 {want})')
+        got = level(parse(b), parse(a), same_price=True)
+        if got != want:
+            bad += 1
+            print(f'FAIL(가격 같음·뒤집힘)  {b} | {a} → {got} (기대 {want})')
 
     # 색인: 숫자가 다르면 후보로 잡히지 않는다
     idx = TwinIndex()
@@ -83,7 +130,63 @@ def main():
         bad += 1
         print('FAIL  색인 우선순위:', got)
 
-    print(f'name_twin: {len(CASES)}쌍 × 2방향 + 색인 2건 — 실패 {bad}')
+    # 색인: 캔·병 표기는 후보 쪽에만 없어도 찾는다 (2026-12-18 단방향 누락 수정 — 가격이 같을 때만)
+    idx3 = TwinIndex()
+    pay = {'name': '롯데아사히)아사히스타일프리500', 'price': 4500}
+    idx3.add(pay['name'], pay)
+    got = idx3.lookup('아사히)아사히스타일프리500ml캔', 4500)
+    if got != [(pay, 4)]:
+        bad += 1
+        print('FAIL  색인 캔 방향:', got)
+
+    # 색인: 어순·숫자 빠짐 규칙은 가격까지 같을 때만 찾는다
+    idx4 = TwinIndex()
+    pay_a = {'name': '동원)상상육포안심30g', 'price': 4900}
+    pay_b = {'name': '정식품)베지밀검은콩팩190ML', 'price': 1400}
+    idx4.add(pay_a['name'], pay_a)
+    idx4.add(pay_b['name'], pay_b)
+    if idx4.lookup('동원)상상안심육포30g', 4900) != [(pay_a, 5)]:
+        bad += 1
+        print('FAIL  색인 어순:', idx4.lookup('동원)상상안심육포30g', 4900))
+    if idx4.lookup('동원)상상안심육포30g', 4800):
+        bad += 1
+        print('FAIL  색인 어순인데 가격이 다름을 찾았다')
+    if idx4.lookup('정식품)검은콩베지밀팩', 1400) != [(pay_b, 7)]:
+        bad += 1
+        print('FAIL  색인 숫자 빠짐:', idx4.lookup('정식품)검은콩베지밀팩', 1400))
+    if idx4.lookup('정식품)검은콩베지밀팩', 1500):
+        bad += 1
+        print('FAIL  색인 숫자 빠짐인데 가격이 다름을 찾았다')
+
+    # 용량 가드: 같은 핵심 단어에 다른 용량 후보가 여럿이면 애매 → 숫자 빠짐 매칭을 막는다
+    g_amb = VolumeGuard(['빙그레)요맘때콘블루베리150ml', '빙그레)요맘때콘블루베리70ml'])
+    g_ok = VolumeGuard(['빙그레)요맘때콘블루베리150ml'])
+    if not g_amb.ambiguous('빙그레)요맘때콘블루베리'):
+        bad += 1
+        print('FAIL  용량 가드: 다른 용량 2개인데 애매로 보지 않았다')
+    if g_ok.ambiguous('빙그레)요맘때콘블루베리'):
+        bad += 1
+        print('FAIL  용량 가드: 용량 1개인데 애매로 봤다')
+
+    # build_all 의 후보 고르기: 애매하면 후보를 비우고, 아니면 고른다
+    import build_all
+    t2 = TwinIndex()
+    c150 = {'name': '빙그레)요맘때콘블루베리150ml', 'price': 2500}
+    t2.add(c150['name'], c150)
+    r = {'name': '빙그레)요맘때콘블루베리', 'price': 2500}
+    if build_all._cross_twin_cands(t2, r, g_amb):
+        bad += 1
+        print('FAIL  용량 가드: 애매한 후보를 걸렀어야 한다')
+    if build_all._cross_twin_cands(t2, r, g_ok) != [c150]:
+        bad += 1
+        print('FAIL  용량 가드: 확실한 후보를 고르지 않았다')
+    # 가격이 다른 후보(4등급)는 _cross_twin_cands 가 걸러 낸다
+    r_other_price = {'name': '아사히)아사히스타일프리500ml캔', 'price': 4600}
+    if build_all._cross_twin_cands(idx3, r_other_price, VolumeGuard()):
+        bad += 1
+        print('FAIL  가격 다른 4등급 후보를 걸렀어야 한다')
+
+    print(f'name_twin: {len(CASES)}쌍 × 2방향 + 가격조건 {len(PRICED_CASES)}쌍 × 2방향 + 색인·가드 — 실패 {bad}')
     return 1 if bad else 0
 
 

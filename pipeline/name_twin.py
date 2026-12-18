@@ -22,6 +22,15 @@
   5) `NEW`/`New` 접두어는 세븐 목록이 신상품에 붙이는 표시라 뺀다.
   6) 캔·병·페트 표기 차이(`500ml캔` ↔ `500ml`)는 근거가 약한 단계로 두고,
      부르는 쪽이 **가격까지 같을 때만** 쓴다.
+  7) **어순만 다름** — 숫자(용량)·단위는 위 1·2 규칙 그대로 같고, 숫자를 뺀 글자 구성만 순서가
+     다르다(`동원)상상안심육포30g` ↔ `동원)상상육포안심30g`,
+      `덴마크)액티브드링킹딸기210ml` ↔ `덴마크)드링킹액티브딸기210ML`).
+     양쪽에 숫자가 있는데 값이 다르면 절대 금지다(`삿포로330ml캔` ↔ `삿포로캔350ML`).
+     부르는 쪽이 **가격까지 같을 때만** 쓴다(5·6등급).
+  8) **한쪽만 용량/숫자가 아예 빠짐 + 핵심 글자 완전 일치** — 한쪽에는 숫자가 없고, 숫자를 뺀
+     글자 구성이 (어순까지) 완전히 같을 때만. **가격이 100% 같아야** 한다
+     (`정식품)검은콩베지밀팩` ↔ `정식품)베지밀검은콩팩190ML`, 둘 다 1,400원).
+     같은 핵심 단어에 용량이 다른 후보가 여럿이면(어느 것인지 애매하면) VolumeGuard 로 막는다.
 
 판정 등급
   0 = 다른 상품
@@ -29,6 +38,10 @@
   2 = 1 + 캔·병 표기 차이                                — 가격이 같아야 쓴다
   3 = 1 + 제조사가 서로 다르게 적힘(앱 표시 이름은 같음)      — 가격이 같아야 쓴다
   4 = 2 + 3                                             — 가격이 같아야 쓴다
+  5 = 어순만 다름(숫자·단위는 같고 글자 순서만 다름)          — 가격이 같아야 쓴다
+  6 = 5 + 제조사가 서로 다르게 적힘                        — 가격이 같아야 쓴다
+  7 = 한쪽만 숫자(용량) 없음 + 핵심 글자 완전 일치(어순 포함)  — 가격이 같아야 쓴다
+  8 = 7 + 제조사가 서로 다르게 적힘                        — 가격이 같아야 쓴다
 """
 import re
 import unicodedata
@@ -114,6 +127,71 @@ def _nums_ok(a, b):
     return all(n1 == n2 and _units_ok(u1, u2) for (n1, u1), (n2, u2) in zip(a, b))
 
 
+def _an(s):
+    """글자 순서를 잊은 같은 글자 구성(아나그램) 키 — 어순만 다른 이름 판정용."""
+    return ''.join(sorted(s))
+
+
+def _nums_same_anyorder(a, b):
+    """숫자 개수·값은 같고, 어느 순서로 짝지어도 단위가 서로 맞는가 — 어순만 다른 이름용.
+
+    양쪽에 숫자가 다 있는데 값이 다르면(330 ↔ 350) 절대 통과시키지 않는다.
+    """
+    if len(a) != len(b):
+        return False
+    if sorted(n for n, _ in a) != sorted(n for n, _ in b):
+        return False
+    used = [False] * len(b)
+
+    def bt(i):
+        if i == len(a):
+            return True
+        for j in range(len(b)):
+            if not used[j] and a[i][0] == b[j][0] and _units_ok(a[i][1], b[j][1]):
+                used[j] = True
+                if bt(i + 1):
+                    return True
+                used[j] = False
+        return False
+    return bt(0)
+
+
+def _unit_class(u):
+    """용량 비교용 단위 묶음 — 개수 단위(입·개·EA…)는 한 가지로 묶고 부피·무게는 글자 그대로."""
+    if not u:
+        return ''
+    return 'CNT' if u in _CNT else u
+
+
+def _vol_sig(nums):
+    return tuple(sorted((n, _unit_class(u)) for n, u in nums))
+
+
+class VolumeGuard:
+    """같은 핵심 단어에 숫자(용량)가 다른 상품이 여럿이면 '숫자 빠진 이름' 매칭을 막는다.
+
+    예: `빙그레)요맘때콘블루베리`(숫자 없음)가 150ml 인지 70ml 인지 — 같은 핵심 단어의 상품이
+    여러 용량으로 팔리고 있으면 어느 사진인지 확실치 않으므로 붙이지 않는다.
+    """
+
+    def __init__(self, names=()):
+        self._vols = {}
+        for n in names:
+            self.add(n)
+
+    def add(self, name):
+        p = parse(name)
+        if not p['nums']:
+            return
+        key = _an(p['skel_loose'].replace('#', ''))
+        self._vols.setdefault(key, set()).add(_vol_sig(p['nums']))
+
+    def ambiguous(self, name):
+        p = parse(name)
+        key = _an(p['skel_loose'].replace('#', ''))
+        return len(self._vols.get(key, ())) > 1
+
+
 def _mfr_level(p1, p2):
     """제조사 표기가 같은 상품을 가리키는가 → 0(같음·한쪽만) / 3(서로 다르게 적힘) / -1(쓰면 안 됨)"""
     if not p1 or not p2 or p1 == p2:
@@ -123,19 +201,32 @@ def _mfr_level(p1, p2):
     return 3
 
 
-def level(pa, pb):
-    """미리 parse() 한 두 이름의 등급 — 0(다름) / 1·2·3·4(같은 상품, 숫자 클수록 근거가 약함)"""
+def level(pa, pb, same_price=False):
+    """미리 parse() 한 두 이름의 등급 — 0(다름) / 1~8(같은 상품, 숫자 클수록 근거가 약함)
+
+    등급 2~8 은 부르는 쪽이 **가격까지 같을 때만** 쓴다.
+    5~8(어순만 다름·한쪽만 숫자 빠짐)은 가격이 같다는 것을 확인한 호출(same_price=True)에서만 판정한다.
+    """
     m = _mfr_level(pa['prefix'], pb['prefix'])
     if m < 0:
         return 0
-    if len(pa['nums']) != len(pb['nums']) or not _nums_ok(pa['nums'], pb['nums']):
+    if len(pa['nums']) == len(pb['nums']) and _nums_ok(pa['nums'], pb['nums']):
+        weak = 2 if m else 0          # 제조사가 서로 다르게 적혔으면 근거가 약한 단계로 내린다
+        if pa['skel'] == pb['skel']:
+            return 1 + weak
+        if pa['skel_loose'] == pb['skel_loose']:
+            # 캔·병을 지웠을 때만 같아지는 경우 — 용기만 다른 같은 상품일 수도, 다른 상품일 수도 있다
+            return 2 + weak
+    if not same_price:
         return 0
-    weak = 2 if m else 0          # 제조사가 서로 다르게 적혔으면 근거가 약한 단계로 내린다
-    if pa['skel'] == pb['skel']:
-        return 1 + weak
-    if pa['skel_loose'] == pb['skel_loose']:
-        # 캔·병을 지웠을 때만 같아지는 경우 — 용기만 다른 같은 상품일 수도, 다른 상품일 수도 있다
-        return 2 + weak
+    # 어순만 다름 — 숫자·단위는 위 규칙 그대로(개수·값까지) 같고, 글자 구성만 순서가 다르다
+    if (len(pa['nums']) == len(pb['nums']) and _nums_same_anyorder(pa['nums'], pb['nums'])
+            and _an(pa['skel']) == _an(pb['skel'])):
+        return 5 + (1 if m else 0)
+    # 한쪽만 숫자(용량)가 아예 빠짐 — 숫자를 뺀 핵심 글자가 (어순까지) 완전히 같을 때만
+    if (bool(pa['nums']) != bool(pb['nums'])
+            and _an(pa['skel'].replace('#', '')) == _an(pb['skel'].replace('#', ''))):
+        return 7 + (1 if m else 0)
     return 0
 
 
@@ -150,27 +241,56 @@ class TwinIndex:
     def __init__(self):
         self._strict = {}
         self._loose = {}
+        self._order = {}
+        self._core = {}
 
     def add(self, name, payload):
         p = parse(name)
         if not p['skel']:
             return
         self._strict.setdefault(p['skel'], []).append((p, payload))
-        if p['skel_loose'] != p['skel']:
-            self._loose.setdefault(p['skel_loose'], []).append((p, payload))
+        # 캔·병 표기는 양쪽 어느 쪽에만 있어도 찾을 수 있게 모든 행을 느슨한 뼈대에도 넣는다
+        self._loose.setdefault(p['skel_loose'], []).append((p, payload))
+        self._order.setdefault(_an(p['skel']), []).append((p, payload))
+        self._core.setdefault(_an(p['skel'].replace('#', '')), []).append((p, payload))
 
-    def lookup(self, name):
-        """[(payload, 등급)] — 뼈대가 같은 후보가 있으면 캔·병만 다른 후보는 돌려주지 않는다."""
+    @staticmethod
+    def _same_price(payload, price):
+        if price is None or not isinstance(payload, dict):
+            return False
+        cp = payload.get('price')
+        return cp is not None and int(cp) == int(price)
+
+    def _scan(self, bucket, key, p, price):
+        out, seen = [], set()
+        for c, payload in bucket.get(key, []):
+            if id(payload) in seen:
+                continue
+            seen.add(id(payload))
+            lv = level(p, c, same_price=self._same_price(payload, price))
+            if lv:
+                out.append((payload, lv))
+        return out
+
+    def lookup(self, name, price=None):
+        """[(payload, 등급)] — 뼈대가 같은 후보가 있으면 캔·병만 다른 후보는 돌려주지 않는다.
+
+        price 를 주면 가격이 같은 후보에 한해 어순(5·6등급)·숫자 빠짐(7·8등급) 규칙까지 찾는다.
+        """
         p = parse(name)
         if not p['skel']:
             return []
+        # 1) 뼈대까지 같은 후보 → 2) 캔·병만 다른 후보(양방향)
         for bucket, key in ((self._strict, p['skel']), (self._loose, p['skel_loose'])):
-            out, seen = [], set()
-            for c, payload in bucket.get(key, []):
-                lv = level(p, c)
-                if lv and id(payload) not in seen:
-                    out.append((payload, lv))
-                    seen.add(id(payload))
+            out = self._scan(bucket, key, p, price)
+            if out:
+                return out
+        if price is None:
+            return []
+        # 3) 어순만 다른 후보 → 4) 한쪽만 숫자가 빠진 후보
+        for bucket, key in ((self._order, _an(p['skel'])),
+                            (self._core, _an(p['skel'].replace('#', '')))):
+            out = self._scan(bucket, key, p, price)
             if out:
                 return out
         return []
