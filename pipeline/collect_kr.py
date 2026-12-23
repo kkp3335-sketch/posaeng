@@ -22,6 +22,11 @@
   python collect_kr.py --fetch-seven-images   # 세븐 공식 사진(img_src/seven_web/)만 천천히 내려받기
                                         #   — 한국 IP PC 전용. GITHUB_ACTIONS 에서는 실행하지 않는다.
 
+재시도 (2026-12-24 보강)
+  카테고리(예: 세븐 2+1)가 0건이거나 최소 건수(kr_limits.MIN)에 못 미치면, 8초 기다렸다가
+  그 카테고리만 처음부터 다시 긁는다 — 최대 3회. 받은 날의 부분 수집(중간에 빈 페이지가 와서
+  끊긴 것)이 그대로 커밋되지 않게 하려는 것이다. 출력 파일 포맷·컬럼·날짜 스키마는 그대로다.
+
 종료 코드
   0  두 브랜드 모두 정상
   3  한 브랜드라도 실패(부분 수집). 실패한 브랜드는 ok:false 로 남고, Actions 는 그 브랜드만
@@ -46,10 +51,15 @@ from html.parser import HTMLParser
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(BASE, '..'))
 RES = os.path.join(ROOT, 'research')
+if BASE not in sys.path:
+    sys.path.insert(0, BASE)
+from kr_limits import MIN as CATEGORY_MIN   # noqa: E402  카테고리별 최소 건수(check_kr_data 와 같은 값)
 UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
 SLEEP = 1.2          # 요청 간격 - 사이트에 부담을 주지 않는다
 RETRY = 3
+RETRY_WAIT = 8       # 카테고리가 덜 들어왔을 때 다시 긁기 전 대기(초)
+CATEGORY_RETRIES = 3  # 카테고리 재수집 최대 횟수(처음 시도 + 3회 재시도)
 
 CU_BASE = 'https://cu.bgfretail.com/event/plusAjax.do?pageIndex={page}&searchCondition={cond}&listType=0'
 CU_CONDS = [('23', '1+1'), ('24', '2+1')]
@@ -204,40 +214,60 @@ class CUParser(HTMLParser):
                 self.mode = None
 
 
-def collect_cu(pages_max):
+def _collect_cu_cond(cond, promo, pages_max):
+    """CU 한 카테고리(1+1 또는 2+1)를 페이지 끝까지 긁는다 → (items, pages, errors, no_won)."""
+    items, done_pages, errors, no_won = [], 0, [], 0
+    for page in range(1, pages_max + 1):
+        url = CU_BASE.format(page=page, cond=cond)
+        try:
+            html = get(url)
+        except Exception as e:
+            errors.append(f'CU {promo} p{page}: {e}')
+            break
+        p = CUParser()
+        p.feed(html)
+        cards = p.cards
+        no_won += p.no_won
+        if not cards:
+            if page == 1:
+                dump_dbg('cu', cond, page, html)
+            break
+        for c in cards:
+            if not c['promo']:
+                c['promo'] = promo
+            c.pop('tag', None)
+            items.append(c)
+        if len(cards) != 40:
+            print(f'  WARN CU {promo} p{page}: {len(cards)}건 (보통 40건) - 마크업 변경 의심', flush=True)
+        if p.no_won:
+            print(f'  WARN CU {promo} p{page}: 가격 요소에 "원"이 없어 버린 카드 {p.no_won}건', flush=True)
+        done_pages = page
+        print(f'  CU {promo} p{page}: {len(cards)}건', flush=True)
+        time.sleep(SLEEP)
+    return items, done_pages, errors, no_won
+
+
+def collect_cu(pages_max, retries=CATEGORY_RETRIES):
     items, pages, errors = [], {}, []
     no_won = 0
     for cond, promo in CU_CONDS:
-        n = 0
-        for page in range(1, pages_max + 1):
-            url = CU_BASE.format(page=page, cond=cond)
-            try:
-                html = get(url)
-            except Exception as e:
-                errors.append(f'CU {promo} p{page}: {e}')
+        least = CATEGORY_MIN['cu'].get(promo, 0)
+        attempt = 0
+        while True:
+            c_items, c_pages, c_errs, c_no_won = _collect_cu_cond(cond, promo, pages_max)
+            have = len(dedupe(c_items, ('id', 'name', 'promo', 'price')))
+            if (not c_errs and have >= least) or attempt >= retries:
                 break
-            p = CUParser()
-            p.feed(html)
-            cards = p.cards
-            no_won += p.no_won
-            if not cards:
-                pages[promo] = page - 1
-                if page == 1:
-                    dump_dbg('cu', cond, page, html)
-                break
-            for c in cards:
-                if not c['promo']:
-                    c['promo'] = promo
-                c.pop('tag', None)
-                items.append(c)
-            if len(cards) != 40:
-                print(f'  WARN CU {promo} p{page}: {len(cards)}건 (보통 40건) - 마크업 변경 의심', flush=True)
-            if p.no_won:
-                print(f'  WARN CU {promo} p{page}: 가격 요소에 "원"이 없어 버린 카드 {p.no_won}건', flush=True)
-            n += len(cards)
-            pages[promo] = page
-            print(f'  CU {promo} p{page}: {len(cards)}건', flush=True)
-            time.sleep(SLEEP)
+            attempt += 1
+            why = f'오류 {len(c_errs)}건' if c_errs else f'{have}건 (최소 {least}건 미만)'
+            print(f'  CU {promo}: {why} — {RETRY_WAIT}초 기다렸다 재시도 {attempt}/{retries}', flush=True)
+            time.sleep(RETRY_WAIT)
+        if have < least:
+            print(f'  WARN CU {promo}: 재시도 뒤에도 {have}건 (최소 {least}건) — 덜 들어왔다', flush=True)
+        items.extend(c_items)
+        no_won += c_no_won
+        pages[promo] = c_pages
+        errors.extend(c_errs)
     # 가격 온전성 - 2026-12-12 사고(용량 숫자 350을 가격으로)가 다시 돌아오면 여기서 걸린다.
     low = [c for c in items if c['price'] < 1000]
     if low:
@@ -375,39 +405,60 @@ class SevenParser(HTMLParser):
             self.mode = None
 
 
-def collect_seven(pages_max):
+def _collect_seven_tab(tab, promo, pages_max):
+    """세븐 한 카테고리(탭)를 페이지 끝까지 긁는다 → (items, pages, errors)."""
+    items, done_pages, errors = [], 0, []
+    for page in range(1, pages_max + 1):
+        url = SV_BASE.format(page=page, tab=tab)
+        try:
+            html = get(url, referer='https://www.7-eleven.co.kr/product/presentList.asp')
+        except Exception as e:
+            errors.append(f'세븐 {promo} p{page}: {e}')
+            break
+        p = SevenParser()
+        p.feed(html)
+        cards = p.cards
+        if not cards:
+            if page == 1:
+                dump_dbg('seven', tab, page, html)
+            break
+        for c in cards:
+            c.pop('tags', None)
+            c['promo'] = promo
+            # 덤증정은 본상품 1 + 증정품 여러 줄 - 본상품 코드로 묶고 증정품 이름을 잇는다
+            if promo == '덤증정' and c['gift']:
+                same = next((x for x in items if x['code'] == c['code'] and x['promo'] == promo), None)
+                if same:
+                    if c['gift'] not in same['gift']:
+                        same['gift'] += (' · ' if same['gift'] else '') + c['gift']
+                    continue
+                c['gift'] = c['gift']
+            items.append(c)
+        done_pages = page
+        print(f'  세븐 {promo} p{page}: {len(cards)}건', flush=True)
+        time.sleep(SLEEP)
+    return items, done_pages, errors
+
+
+def collect_seven(pages_max, retries=CATEGORY_RETRIES):
     items, pages, errors = [], {}, []
     for tab, promo in SV_TABS:
-        for page in range(1, pages_max + 1):
-            url = SV_BASE.format(page=page, tab=tab)
-            try:
-                html = get(url, referer='https://www.7-eleven.co.kr/product/presentList.asp')
-            except Exception as e:
-                errors.append(f'세븐 {promo} p{page}: {e}')
+        least = CATEGORY_MIN['seven'].get(promo, 0)
+        attempt = 0
+        while True:
+            t_items, t_pages, t_errs = _collect_seven_tab(tab, promo, pages_max)
+            have = len(dedupe(t_items))
+            if (not t_errs and have >= least) or attempt >= retries:
                 break
-            p = SevenParser()
-            p.feed(html)
-            cards = p.cards
-            if not cards:
-                pages[promo] = page - 1
-                if page == 1:
-                    dump_dbg('seven', tab, page, html)
-                break
-            for c in cards:
-                c.pop('tags', None)
-                c['promo'] = promo
-                # 덤증정은 본상품 1 + 증정품 여러 줄 - 본상품 코드로 묶고 증정품 이름을 잇는다
-                if promo == '덤증정' and c['gift']:
-                    same = next((x for x in items if x['code'] == c['code'] and x['promo'] == promo), None)
-                    if same:
-                        if c['gift'] not in same['gift']:
-                            same['gift'] += (' · ' if same['gift'] else '') + c['gift']
-                        continue
-                    c['gift'] = c['gift']
-                items.append(c)
-            pages[promo] = page
-            print(f'  세븐 {promo} p{page}: {len(cards)}건', flush=True)
-            time.sleep(SLEEP)
+            attempt += 1
+            why = f'오류 {len(t_errs)}건' if t_errs else f'{have}건 (최소 {least}건 미만)'
+            print(f'  세븐 {promo}: {why} — {RETRY_WAIT}초 기다렸다 재시도 {attempt}/{retries}', flush=True)
+            time.sleep(RETRY_WAIT)
+        if have < least:
+            print(f'  WARN 세븐 {promo}: 재시도 뒤에도 {have}건 (최소 {least}건) — 덜 들어왔다', flush=True)
+        items.extend(t_items)
+        pages[promo] = t_pages
+        errors.extend(t_errs)
     return items, pages, errors
 
 
