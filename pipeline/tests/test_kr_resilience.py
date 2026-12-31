@@ -12,6 +12,10 @@
      ④ 1+1 이 직전 정상일의 60% 미만(중간에 끊긴 부분 수집)이면 그 카테고리도 폴백한다
      ⑤ ok=false 이거나 파일이 없으면 중단한다
      ⑥ 얕은 저장소(fetch-depth 1)여도 스스로 git 히스토리를 펼쳐 폴백한다
+     ⑨ 월 경계(2026-12-31 → 2027-01-01): seven 2+1 이 0건이고 지난달 정상분밖에 없으면
+        exit 1 로 중단하고 파일을 건드리지 않는다(지난달 행사를 새 달에 이어 붙이지 않는다)
+     ⑩ 월 경계: 새 달 1+1 이 지난달 정상분의 60% 미만이어도 그 자체로는 부족으로 보지 않고,
+        지난달 정상분으로 폴백하지 않은 채 오늘 수집분 그대로 통과한다
   2) collect_kr.py
      ⑥ seven 2+1 이 0건이면 잠깐 기다렸다가 최대 3회 재시도해 받아온다 (1+1·할인·덤증정은 그대로)
      ⑦ 재시도 3회를 다 써도 0건이면 더 시도하지 않는다(4번째에 멈춤)
@@ -227,6 +231,70 @@ def test_check():
           '⑥ 폴백 2+1 350건')
     shutil.rmtree(shallow, ignore_errors=True)
     shutil.rmtree(origin, ignore_errors=True)
+
+    # ⑨ 월 경계: 12월 정상분밖에 없을 때 1월 1일 부족 카테고리는 폴백 금지 → exit 1 · 파일 그대로
+    root = make_repo()
+    put(root, 'cu', collect_doc('cu', '2026-12-31', HEALTHY['cu']), msg='dec cu')
+    put(root, 'seven', collect_doc('seven', '2026-12-31',
+                                   {'1+1': 700, '2+1': 1000, '할인': 660, '덤증정': 2}), msg='dec seven')
+    put(root, 'cu', collect_doc('cu', '2027-01-01', HEALTHY['cu'], offset=1000), msg='jan cu')
+    put(root, 'seven', collect_doc('seven', '2027-01-01',
+                                   {'1+1': 690, '2+1': 0, '할인': 650, '덤증정': 2}, offset=1000),
+        msg='jan seven')
+    before = read(root, 'seven')
+    rc, out = run_check(root, '2027-01-01')
+    after = read(root, 'seven')
+    check(rc == 1, f'⑨ 월 경계 0건 카테고리는 exit 1 (실제 {rc})')
+    check('월 경계(다른 달 데이터 폴백 금지)' in out, '⑨ 중단 이유에 월 경계(다른 달 데이터 폴백 금지)')
+    check(after == before, '⑨ 1월 1일 파일을 건드리지 않는다')
+    check('fallback' not in after, '⑨ fallback 표시가 붙지 않는다')
+    check(all(i['code'].startswith('001') for i in (after.get('items') or []) if i['promo'] == '2+1'),
+          '⑨ 12월 2+1 항목이 1월 1일 파일에 섞이지 않는다')
+    check('2026-12-31' not in json.dumps(after.get('fallback') or {}, ensure_ascii=False),
+          '⑨ fallback 출처에 12월 날짜가 없다')
+    shutil.rmtree(root, ignore_errors=True)
+
+    # ⑩ 월 경계: 새 달 건수가 지난달 정상분의 60% 미만이어도 폴백하지 않는다(오늘 수집분 그대로 통과)
+    root = make_repo()
+    put(root, 'cu', collect_doc('cu', '2026-12-31', HEALTHY['cu']), msg='dec cu')
+    put(root, 'seven', collect_doc('seven', '2026-12-31',
+                                   {'1+1': 700, '2+1': 1000, '할인': 660, '덤증정': 2}), msg='dec seven')
+    put(root, 'cu', collect_doc('cu', '2027-01-01', HEALTHY['cu'], offset=1000), msg='jan cu')
+    put(root, 'seven', collect_doc('seven', '2027-01-01',
+                                   {'1+1': 300, '2+1': 300, '할인': 100, '덤증정': 1}, offset=1000),
+        msg='jan seven')
+    before = read(root, 'seven')
+    rc, out = run_check(root, '2027-01-01')
+    after = read(root, 'seven')
+    check(rc == 0, f'⑩ 새 달 적은 건수도 그대로 통과 (실제 {rc})')
+    check('[폴백]' not in out and 'fallback' not in after, '⑩ 지난달 정상분으로 폴백하지 않는다')
+    check(after == before, '⑩ 1월 1일 수집분을 그대로 둔다')
+    check(len([i for i in after['items'] if i['promo'] == '1+1']) == 300 and
+          all(i['code'].startswith('001') for i in after['items']),
+          '⑩ 1+1 300건 모두 1월 1일 수집분(코드 001xxx)')
+    shutil.rmtree(root, ignore_errors=True)
+
+    # ⑪ 월 경계: 같은 달 과거 정상 커밋이 함께 있어도 다른 달 것은 절대 쓰지 않는다
+    root = make_repo()
+    put(root, 'cu', collect_doc('cu', '2026-12-31', HEALTHY['cu']), msg='dec cu')
+    put(root, 'seven', collect_doc('seven', '2026-12-31',
+                                   {'1+1': 700, '2+1': 1000, '할인': 660, '덤증정': 2}), msg='dec seven')
+    put(root, 'cu', collect_doc('cu', '2027-01-01', HEALTHY['cu'], offset=1000), msg='jan cu')
+    put(root, 'seven', collect_doc('seven', '2027-01-01',
+                                   {'1+1': 690, '2+1': 0, '할인': 650, '덤증정': 2}, offset=1000),
+        msg='jan seven')
+    # 1월 2일: 같은 달(1월 1일) 정상 커밋은 있으나 그날 2+1 도 0건이었으면 폴백 근거가 없다 → 중단
+    put(root, 'seven', collect_doc('seven', '2027-01-02',
+                                   {'1+1': 690, '2+1': 0, '할인': 650, '덤증정': 2}, offset=2000),
+        msg='jan2 seven')
+    put(root, 'cu', collect_doc('cu', '2027-01-02', HEALTHY['cu'], offset=2000), msg='jan2 cu')
+    before = read(root, 'seven')
+    rc, out = run_check(root, '2027-01-02')
+    after = read(root, 'seven')
+    check(rc == 1, f'⑪ 같은 달 정상 2+1 이 없으면 12월로 대체하지 않고 exit 1 (실제 {rc})')
+    check('월 경계(다른 달 데이터 폴백 금지)' in out, '⑪ 12월 정상분뿐임을 사유로 밝힌다')
+    check(after == before, '⑪ 파일을 건드리지 않는다')
+    shutil.rmtree(root, ignore_errors=True)
 
 
 # ───────────────────────── collect_kr 재시도 ─────────────────────────

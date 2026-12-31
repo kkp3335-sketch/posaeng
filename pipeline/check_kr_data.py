@@ -12,6 +12,10 @@
     찾아 **그 카테고리 데이터만** 그대로 이어 붙인다. 나머지 카테고리·브랜드는 오늘 수집분을 그대로 쓴다.
   · 이어 붙인 카테고리는 로그·요약·collect.json(fallback)에 "seven 2+1: 어제(YYYY-MM-DD) 정상 데이터 유지"
     처럼 분명히 남긴다 — 오늘 수집분인 척하지 않는다.
+  · 월 경계 보호: 과거 정상 커밋은 **오늘과 같은 달(collected[:7] == today[:7])** 것만 폴백 근거로
+    인정한다. 새 달 첫날(예: 2026-12-31 → 2027-01-01)에 지난달 정상분(만료된 행사)을 이어 붙이면
+    지난달 행사가 새 달 데이터인 척 배포되므로, 다른 달 정상분밖에 없으면 폴백하지 않고
+    월 경계(다른 달 데이터 폴백 금지) 사유로 exit 1 로 멈춘다(직전 배포 유지).
   · 정상 커밋을 찾지 못하거나, 파일이 없거나·날짜가 다르거나·ok=false 이거나·전체가 0건이면
     기존처럼 exit 1 로 멈춘다(직전 배포 유지).
 
@@ -91,19 +95,30 @@ def history(root, brand, today):
     return out
 
 
-def find_normal(brand, hist):
-    """카테고리별로 가장 최근 '정상'(최소 건수 이상)이던 커밋의 그 카테고리 항목."""
+def find_normal(brand, hist, today):
+    """카테고리별로 가장 최근 '정상'(최소 건수 이상)이던 커밋의 그 카테고리 항목.
+
+    월 경계 보호 — 오늘과 같은 달(today[:7])의 과거 커밋만 폴백 근거로 쓴다.
+    다른 달의 정상분은 이미 만료된 지난달 행사이므로 found에 넣지 않고, 사유를 밝힐 수 있게
+    other_month로 따로 돌려준다(폴백 금지 근거).
+    """
+    month = today[:7]
     found = {}
+    other_month = {}
     for h in hist:                          # 최신 → 과거
         items = h['data'].get('items') or []
+        same_month = (h['date'] or '')[:7] == month
         for promo in ORDER[brand]:
             if promo in found or promo not in MIN[brand]:
                 continue
             n = sum(1 for i in items if i.get('promo') == promo)
             if n >= MIN[brand][promo]:
-                found[promo] = {'sha': h['sha'], 'date': h['date'], 'count': n,
-                                'items': [i for i in items if i.get('promo') == promo]}
-    return found
+                if same_month:
+                    found[promo] = {'sha': h['sha'], 'date': h['date'], 'count': n,
+                                    'items': [i for i in items if i.get('promo') == promo]}
+                elif promo not in other_month:
+                    other_month[promo] = {'sha': h['sha'], 'date': h['date'], 'count': n}
+    return found, other_month
 
 
 def _when(src_date, today):
@@ -208,9 +223,10 @@ def check(root, today, apply=True, log=print):
 
         hist = None
         normal = None
+        other_month = None
         if any(p not in deficits for p in MIN[brand]):
             hist = history(root, brand, today)
-            normal = find_normal(brand, hist)
+            normal, other_month = find_normal(brand, hist, today)
             for promo in MIN[brand]:
                 if promo in deficits:
                     continue
@@ -225,12 +241,18 @@ def check(root, today, apply=True, log=print):
         if hist is None:
             hist = history(root, brand, today)
         if normal is None:
-            normal = find_normal(brand, hist)
+            normal, other_month = find_normal(brand, hist, today)
         missing = [p for p in deficits if p not in normal]
         if missing:
             for p in missing:
                 n, why = deficits[p]
-                problems.append(f'{brand} {p}: {n}건 ({why}) — 직전 정상 커밋에서도 찾지 못했다')
+                if p in other_month:
+                    om = other_month[p]
+                    problems.append(f"{brand} {p}: {n}건 ({why}) — 월 경계(다른 달 데이터 폴백 금지): "
+                                    f"{om['date']} 정상 {om['count']}건은 지난달({om['date'][:7]}) 것이라 "
+                                    f"오늘({today[:7]})에 이어 붙이지 않는다")
+                else:
+                    problems.append(f'{brand} {p}: {n}건 ({why}) — 직전 정상 커밋에서도 찾지 못했다')
             continue
 
         cats, notes = {}, []
