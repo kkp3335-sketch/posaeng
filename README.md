@@ -1,6 +1,6 @@
 # 오늘의 편의점 — 백엔드(자동 갱신) 설계
 
-매일 한국 시간 00:00 에 주환님 PC 가 CU·세븐 목록을 모아 GitHub 에 올리고,
+매일 한국 시간 자정 직후(00:05·00:30·01:00·06:00 4회, 절전 깨우기 포함) 주환님 PC 가 CU·세븐 목록을 모아 GitHub 에 올리고,
 GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사이트를 갱신한다.
 
 ```
@@ -48,7 +48,7 @@ GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사�
 |---|---|---|
 | `pipeline/collect_kr.py` | **PC(한국)** | CU·세븐 목록 + 세븐 앱 카탈로그 → `research/*/collect.json` (표준 라이브러리만). `--fetch-seven-images` 는 앱 카탈로그에 없는 세븐 상품의 **공식 사이트 사진**(`/upload/product/...`)을 `img_src/seven_web/` 에 240px JPG 로 천천히(동시 3) 받는다 — 이미 있으면 건너뜀, Actions 에서는 실행 안 함 |
 | `pc/설치_윈도우.bat` | PC | 파이썬·깃 확인 → 저장소 준비(빈 저장소면 설치 폴더를 첫 커밋으로 push) → 예약 작업 등록 → 시험 수집 |
-| `pc/install_task.ps1` | PC | 작업 스케줄러 등록(매일 00:00 · 로그온 시) |
+| `pc/install_task.ps1` | PC | 작업 스케줄러 등록(매일 00:05·00:30·01:00·06:00 4회 + WakeToRun · 로그온 시) |
 | `pc/collect_daily.ps1` | PC | 저장소 최신화 → 오늘 했으면 종료 → 수집 → **세븐 공식 사진**(`--fetch-seven-images`) → commit/push(`img_src/seven_web` 포함) → 로그 |
 | `pipeline/check_kr_data.py` | Actions | 오늘 수집분·건수 확인. 없으면 **25분짜리 GS25 수집을 시작하지 않는다** |
 | `pipeline/collect_gs25.py`, `gs25_daily.py`, `carry_badges.py`, `merge_gs25.py` | Actions | GS25 행사 상품(2,800여 건) 수집·병합 |

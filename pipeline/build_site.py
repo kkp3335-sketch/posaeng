@@ -360,6 +360,7 @@ function boot(){
     const d = await res.json();
     P = d.products || []; BUN = d.bundles || []; PERIODS = d.periods || {}; C = d.combos || [];
     document.querySelectorAll('[data-collected]').forEach(e => e.textContent = d.collectedKo || '');
+    applyMonthGuard(d.collected || '');   // 월초 재고 정리 셔터 — 지난달 데이터면 내려서 가린다(같은 달이면 안 내림)
   } catch (e) {
     const g = document.getElementById('grid');
     if (g) g.innerHTML = '<p style="padding:24px;line-height:1.7">데이터를 불러오지 못했어요.<br>' +
