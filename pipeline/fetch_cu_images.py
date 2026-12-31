@@ -9,11 +9,13 @@ CU 사진은 네이버클라우드 CDN(`tqklhszfkvzk6518638.edge.naverncp.com`)�
 출력
   img_src/cu_<상품ID><ext>      240px 정사각 흰배경 JPEG
   research/cu_live/imgmap.json  {상품ID: 파일명}   ← build_all.load_cu 가 읽는다
+  img_src/cu_imgmap.json        같은 내용의 사본 — img_src 캐시 안에 들어가 다음 빌드가 재사용한다
 """
 import io
 import json
 import os
 import sys
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -59,7 +61,28 @@ def main():
         return 1
     data = json.load(open(COLLECT))
     os.makedirs(SRC, exist_ok=True)
-    idx = json.load(open(IDX)) if os.path.exists(IDX) else {}
+    # 인덱스는 research/cu_live/imgmap.json (build_all 이 읽는다) + img_src/cu_imgmap.json 사본 두 곳에 쓴다.
+    #   img_src 는 Actions 캐시에 통째로 저장되는 폴더라, 워크플로 캐시 path 를 안 고쳐도
+    #   다음 빌드가 이 사본을 읽어 이미 받은 사진 1,600여 장을 다시 받지 않는다.
+    cache_idx = os.path.join(SRC, 'cu_imgmap.json')
+    idx = {}
+    for p in (IDX, cache_idx):          # 사본을 먼저? 순서 무관 — 둘 다 합친다(imgmap 쪽이 더 새로울 수 있다)
+        try:
+            if os.path.exists(p):
+                d = json.load(open(p))
+                if isinstance(d, dict):
+                    idx.update(d)
+        except Exception:
+            continue
+
+    def save_idx():
+        os.makedirs(os.path.dirname(IDX), exist_ok=True)
+        json.dump(idx, open(IDX, 'w'), ensure_ascii=False)
+        try:
+            json.dump(idx, open(cache_idx, 'w'), ensure_ascii=False)
+        except Exception as e:
+            print('  [!] img_src/cu_imgmap.json 사본을 쓰지 못했습니다:', str(e)[:60], flush=True)
+
     jobs = []
     for it in data.get('items') or []:
         pid = str(it.get('id') or '')
@@ -74,17 +97,28 @@ def main():
 
     def work(job):
         pid, url, name = job
-        try:
-            req = urllib.request.Request(url, headers=UA)
-            raw = urllib.request.urlopen(req, timeout=40).read()
-        except Exception as e:
-            return pid, None, f'HTTP {str(e)[:40]}'
-        try:
-            if square(raw, os.path.join(SRC, name)):
-                return pid, name, None
-        except Exception as e:
-            return pid, None, f'IMG {str(e)[:40]}'
-        return pid, None, 'small'
+        last = None
+        for attempt in range(3):            # 타임아웃·순간 오류는 백오프(1.5·3·4.5초)로 3번까지 다시 받는다
+            try:
+                req = urllib.request.Request(url, headers=UA)
+                raw = urllib.request.urlopen(req, timeout=40).read()
+            except Exception as e:
+                last = f'HTTP {str(e)[:40]}'
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            try:
+                tmp = os.path.join(SRC, name + '.part')
+                if square(raw, tmp):
+                    os.replace(tmp, os.path.join(SRC, name))
+                    return pid, name, None
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            except Exception as e:
+                return pid, None, f'IMG {str(e)[:40]}'
+            return pid, None, 'small'
+        return pid, None, last
 
     ok = bad = 0
     fails = []
@@ -97,9 +131,9 @@ def main():
                 bad += 1
                 fails.append((pid, err))
             if i % 300 == 0:
-                json.dump(idx, open(IDX, 'w'), ensure_ascii=False)
+                save_idx()
                 print(f'  {i}/{len(jobs)} ok {ok} fail {bad}', flush=True)
-    json.dump(idx, open(IDX, 'w'), ensure_ascii=False)
+    save_idx()
     print('CU 사진 새로 받음', ok, '· 실패', bad, '· 총', len(idx))
     for f in fails[:10]:
         print('  fail', f)

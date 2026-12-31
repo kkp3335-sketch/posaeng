@@ -2,7 +2,10 @@
 param(
     [Parameter(Mandatory = $true)][string]$RepoPath,
     [switch]$Force,
-    [string]$Brand = 'all'
+    [string]$Brand = 'all',
+    # -ImagesOnly: 목록 수집은 건너뛰고 세븐 사진(앱 CDN·공식 사이트)만 받아 올린다.
+    #   오늘 수집분이 이미 올라가 있어도 한 번 더 돌려 빠진 사진만 채울 수 있다(main 푸시 → Actions 재빌드).
+    [switch]$ImagesOnly
 )
 
 $ErrorActionPreference = 'Continue'
@@ -26,7 +29,7 @@ function Find-Python {
 
 # 1) 저장소 최신화
 Set-Location $RepoPath
-Log "=== 수집 시작 (RepoPath=$RepoPath, Brand=$Brand, Force=$Force) ==="
+Log "=== 수집 시작 (RepoPath=$RepoPath, Brand=$Brand, Force=$Force, ImagesOnly=$ImagesOnly) ==="
 
 # 깃을 처음 설치한 PC 는 커밋 작성자(이름·메일)가 비어 있어 commit 이 막힌다 — 없을 때만 이 저장소에 채운다
 if (-not (git config --get user.name)) {
@@ -42,7 +45,7 @@ git pull --rebase --autostash 2>&1 | ForEach-Object { Log "git: $_" }
 # 2) 오늘 이미 했는지
 $meta = Join-Path $RepoPath 'research\collect.json'
 $today = (Get-Date).ToString('yyyy-MM-dd')
-if (-not $Force -and (Test-Path $meta)) {
+if (-not $Force -and -not $ImagesOnly -and (Test-Path $meta)) {
     try {
         $m = Get-Content $meta -Raw -Encoding UTF8 | ConvertFrom-Json
         $cu = Join-Path $RepoPath 'research\cu_live\collect.json'
@@ -76,17 +79,25 @@ for ($i = 1; $i -le 30; $i++) {
 }
 
 # 4) 수집
-$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; $env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; $py = Find-Python
+$env:PYTHONIOENCODING='utf-8'; $env:PYTHONUTF8='1'; $py = Find-Python
 if (-not $py) {
     Log "[X] 파이썬을 찾지 못했습니다. 설치_윈도우.bat 을 다시 실행해 주세요."
     exit 1
 }
 Log "파이썬: $py"
-& $py (Join-Path $RepoPath 'pipeline\collect_kr.py') --brand $Brand 2>&1 | ForEach-Object { Log $_ }
-$code = $LASTEXITCODE
-Log "collect_kr.py 종료 코드: $code (0=정상, 3=한 브랜드 실패)"
+$code = 0
+if (-not $ImagesOnly) {
+    & $py (Join-Path $RepoPath 'pipeline\collect_kr.py') --brand $Brand 2>&1 | ForEach-Object { Log $_ }
+    $code = $LASTEXITCODE
+    Log "collect_kr.py 종료 코드: $code (0=정상, 3=한 브랜드 실패)"
+}
 
-# 4-1) 세븐 공식 사진 — 앱 카탈로그에 없는 상품만, 이미 있으면 건너뛰고 새것만 천천히 받는다
+# 4-1) 세븐 앱 카탈로그 사진 — 한국 IP PC 전용(해외 IP 는 static.7-elevenapp.co.kr 403)
+#      img_src/seven_api/ 에 없는 것만 천천히 받는다. 커밋해 두면 Actions(build_seven_rows)가 다운로드 없이 그대로 재사용한다.
+& $py (Join-Path $RepoPath 'pipeline\collect_kr.py') --fetch-seven-api-images 2>&1 | ForEach-Object { Log $_ }
+Log "세븐 앱 사진 종료 코드: $LASTEXITCODE"
+
+# 4-2) 세븐 공식 사진 — 앱 카탈로그 사진이 실제 img_src/seven_api/ 에 없는 상품만 받는다(짝이 있다는 이유만으로 건너뛰지 않는다)
 #      (한국 IP PC 전용. GITHUB_ACTIONS 환경변수가 있으면 collect_kr.py 가 스스로 건너뛴다)
 & $py (Join-Path $RepoPath 'pipeline\collect_kr.py') --fetch-seven-images 2>&1 | ForEach-Object { Log $_ }
 Log "세븐 공식 사진 종료 코드: $LASTEXITCODE"
@@ -98,12 +109,21 @@ if (Test-Path $webDir) {
     $webFiles = @(Get-ChildItem -Path $webDir -File -ErrorAction SilentlyContinue)
     if ($webFiles.Count -gt 0) { $paths += 'img_src/seven_web' }
 }
+$apiDir = Join-Path $RepoPath 'img_src\seven_api'
+if (Test-Path $apiDir) {
+    $apiFiles = @(Get-ChildItem -Path $apiDir -File -ErrorAction SilentlyContinue)
+    if ($apiFiles.Count -gt 0) { $paths += 'img_src/seven_api' }
+}
 git add $paths 2>&1 | ForEach-Object { Log "git add: $_" }
 git diff --cached --quiet
 if ($LASTEXITCODE -eq 0) {
     Log "바뀐 내용이 없어 커밋을 건너뜁니다."
 } else {
-    $msg = "data: {0} 한국 수집 (CU·세븐 목록)" -f $today
+    if ($ImagesOnly) {
+        $msg = "data: {0} 세븐 사진 보충 (한국 IP PC)" -f $today
+    } else {
+        $msg = "data: {0} 한국 수집 (CU·세븐 목록)" -f $today
+    }
     git commit -m $msg 2>&1 | ForEach-Object { Log "git commit: $_" }
     git push 2>&1 | ForEach-Object { Log "git push: $_" }
     if ($LASTEXITCODE -eq 0) {

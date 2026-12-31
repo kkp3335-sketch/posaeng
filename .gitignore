@@ -1,9 +1,13 @@
 # ── 빌드·수집 산출물 (저장소에 넣지 않는다) ─────────────────────────
 # 사진 원본 캐시: Actions 캐시(img_src)로만 보관. 없으면 그날 새로 받는다.
 # 예외: img_src/seven_web/ — 원격 PC 가 한국 IP 로 받아 둔 세븐 공식 사이트 사진(작은 240px JPG).
+#       img_src/seven_api/ — 같은 PC 가 한국 IP 로 받아 둔 세븐 앱 카탈로그 사진(위와 같은 240px JPG).
+#         static.7-elevenapp.co.kr 이 해외 IP 에 403 을 돌려주는 날(2026-12-31~)에도 Actions 가
+#         이 파일들을 그대로 재사용해 사진을 붙인다.
 #         내일 새벽 PC 가 이 파일들을 커밋·푸시해 Actions 가 여기서 읽는다.
 img_src/*
 !img_src/seven_web/
+!img_src/seven_api/
 
 # 조립 결과·배포 사이트: Pages 아티팩트로만 나간다
 site/

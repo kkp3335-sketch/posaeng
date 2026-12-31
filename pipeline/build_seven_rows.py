@@ -5,14 +5,16 @@
   research/seven_live/collect.json        collect_kr.py: 상품코드·이름·가격·행사·원가·증정품
   research/seven_live/seven_catalog.json  collect_kr.py: 앱 카탈로그(이름 → 사진 파일)
 출력
-  img_src/seven_api/svapi_<정규화이름>.jpg   240px 정사각 흰배경
+  img_src/seven_api/svapi_<정규화이름앞40>.jpg   240px 정사각 흰배경 (없는 것만 새로 내려받는다)
   research/seven_live/api_shots.json        {정규화 이름: 파일}
   research/seven_live/seven_rows.json       build_all.py / recon_site.py 가 읽는다
 
 사진 경로
   목록 사진(/upload/product/...)은 www.7-eleven.co.kr 이라 해외에서 막힌다.
-  카탈로그 사진 파일명은 static.7-elevenapp.co.kr/products/images/<파일> 로 **해외 200**.
-  그래서 카탈로그(이름→파일)로 잇고, 짝이 없으면 사진 없이 둔다(지어내지 않는다).
+  카탈로그 사진은 static.7-elevenapp.co.kr/products/images/<파일> 인데, 2026-12-31부터 이 CDN 도
+  해외 IP 에는 403(Imperva)을 돌려준다 → 한국 IP PC 가 collect_kr.py --fetch-seven-api-images 로
+  img_src/seven_api/ 에 미리 받아 커밋해 둔다. 여기서는 **이미 있는 파일(캐시 또는 커밋본)을
+  그대로 인덱스로 재사용**하고, 없는 것만 내려받아 본다(실패하면 사진 없이 둔다 — 지어내지 않는다).
   우선순위: seven_api(앱 카탈로그) → seven_web(PC 가 한국 IP 로 받아 둔 공식 사이트 사진, img_src/seven_web/)
             → 나중에 build_all 이 CU·GS25 사진 교차 매칭으로 빈칸만 마지막에 채운다.
 
@@ -31,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
-from collect_kr import seven_web_name
+from collect_kr import seven_web_name, seven_api_name
 from name_twin import TwinIndex, VolumeGuard
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -75,6 +77,19 @@ def square(raw, path):
     canvas.paste(im, ((SIZE - im.width) // 2, (SIZE - im.height) // 2))
     canvas.save(path, 'JPEG', quality=88)
     return True
+
+
+def _api_path(k):
+    """img_src/seven_api/ 사진 파일 경로 — 새 이름(윈도우 안전: seven_api_name) 먼저, 옛 이름 그대로도 찾는다.
+
+    PC(윈도우)가 이름에 `*` 가 든 상품을 받을 때는 `_` 로 바꿔 저장하므로 두 이름을 다 본다.
+    있으면 그 파일을 그대로 인덱스에 재사용한다(다시 안 받는다 — 해외 IP 403 회피).
+    """
+    p = os.path.join(OUT, seven_api_name(k))
+    if os.path.exists(p):
+        return p
+    legacy = os.path.join(OUT, f'svapi_{str(k or "")[:40]}.jpg')
+    return legacy if os.path.exists(legacy) else p
 
 
 def _fetched_at(d):
@@ -234,15 +249,15 @@ def main():
         fn = c.get('imgFile') or (f"{c['smCd']}.jpg" if c.get('smCd') else '')
         if not fn:
             continue
-        path = os.path.join(OUT, f'svapi_{k[:40]}.jpg')
+        path = _api_path(k)
         if os.path.exists(path):
-            idx[k] = os.path.basename(path)
+            idx[k] = os.path.basename(path)      # 이미 있는 파일(캐시 또는 PC 가 커밋한 것) — 그대로 재사용, 다운로드 안 함
             continue
         jobs.append((k, fn))
 
     def work(job):
         k, fn = job
-        path = os.path.join(OUT, f'svapi_{k[:40]}.jpg')
+        path = os.path.join(OUT, seven_api_name(k))
         try:
             req = urllib.request.Request(IMG + fn, headers=UA)
             raw = urllib.request.urlopen(req, timeout=40).read()

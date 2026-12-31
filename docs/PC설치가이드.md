@@ -38,6 +38,10 @@ GitHub 이 나머지(조립·대조·배포)를 끝낸다. 손으로 할 일은 
   ```powershell
   powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\posaeng\pc\collect_daily.ps1" -RepoPath "$env:USERPROFILE\posaeng" -Force
   ```
+- **사진만 다시 받아 올리기** (오늘 수집분이 이미 있어도 세븐 사진만 보충):
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\posaeng\pc\collect_daily.ps1" -RepoPath "$env:USERPROFILE\posaeng" -ImagesOnly
+  ```
 - **기록 보기**: `C:\Users\<이름>\posaeng\pc\logs\2026-12-18.log`
 - **결과 보기**: GitHub → Actions 탭에 `daily-refresh` 실행이 하나 생기고, 끝나면
   `https://kkp3335-sketch.github.io/posaeng/` 이 오늘 날짜로 바뀐다.

@@ -300,7 +300,8 @@
     background-image:linear-gradient(90deg,#00985C 0 25%,#fff 25% 50%,#F08024 50% 75%,#fff 75% 100%);
     background-size:20% 100%}
   .sh-rail{position:absolute; top:13px; left:0; right:0; height:5px; background:#0B0B0B}
-  .sh-rope{position:absolute; top:13px; bottom:0; width:3px; background:#60503E}
+  /* 로프는 레일(13px)에서 팻말 윗변(.sh-sign top:183px)까지만 — 팻말 아래로 뚫고 셔터 바닥까지 내려가지 않는다 */
+  .sh-rope{position:absolute; top:13px; height:170px; width:3px; background:#60503E}
   .sh-rope.l{left:22.3%} .sh-rope.r{left:77.5%}
   .sh-sign{position:absolute; left:50%; top:183px; transform:translateX(-50%);
     width:316px; max-width:calc(100% - 70px); box-sizing:border-box; text-align:center;

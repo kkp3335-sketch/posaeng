@@ -21,6 +21,8 @@
   python collect_kr.py --pages 99      # 페이지 상한(기본 200 · 빈 페이지가 나오면 거기서 멈춘다)
   python collect_kr.py --fetch-seven-images   # 세븐 공식 사진(img_src/seven_web/)만 천천히 내려받기
                                         #   — 한국 IP PC 전용. GITHUB_ACTIONS 에서는 실행하지 않는다.
+  python collect_kr.py --fetch-seven-api-images  # 세븐 앱 카탈로그 사진(img_src/seven_api/)만 천천히 내려받기
+                                        #   — 한국 IP PC 전용(해외 IP 는 static.7-elevenapp.co.kr 403). 둘 다 붙여 한 번에 돌 수도 있다.
 
 재시도 (2026-12-24 보강)
   카테고리(예: 세븐 2+1)가 0건이거나 최소 건수(kr_limits.MIN)에 못 미치면, 8초 기다렸다가
@@ -74,6 +76,27 @@ SV_TABS = [('1', '1+1'), ('2', '2+1'), ('4', '할인'), ('3', '덤증정')]
 SV_CATALOG = 'https://new.7-elevenapp.co.kr/api/v1/product/pages?page={page}&size=2000'
 SV_IMG_BASE = 'https://www.7-eleven.co.kr'
 SV_WEB_DIR = os.path.join(ROOT, 'img_src', 'seven_web')
+SV_API_DIR = os.path.join(ROOT, 'img_src', 'seven_api')   # 앱 카탈로그 사진 — 평소엔 Actions 캐시에만 있고, PC 가 받은 것은 커밋된다
+SV_APP_IMG_BASE = 'https://static.7-elevenapp.co.kr/products/images/'
+
+
+def seven_api_name(k):
+    """img_src/seven_api/ 에 저장하는 세븐 앱 카탈로그 사진 파일명 — 정규화 목록 이름 앞 40자(build_seven_rows 와 같은 규칙).
+
+    윈도우 파일 이름에 못 쓰는 문자(\\ / : * ? " < > |)는 '_' 로 바꾼다 — PC(윈도우)가 받아 저장·커밋해야 하므로.
+    (바꿔야 하는 문자가 없으면 build_seven_rows 가 원래 쓰던 svapi_<이름40>.jpg 와 같다.)
+    """
+    k = re.sub(r'[\\/:*?"<>|]', '_', str(k or ''))
+    return f'svapi_{k[:40]}.jpg'
+
+
+def seven_api_file(k):
+    """img_src/seven_api/ 에 그 이름(k=정규화 목록 이름)의 사진 파일이 실제로 있나 — 있으면 경로, 없으면 ''."""
+    for fn in (seven_api_name(k), f'svapi_{str(k or "")[:40]}.jpg'):   # 새 이름(윈도우 안전) 먼저, 옛 이름도 본다
+        p = os.path.join(SV_API_DIR, fn)
+        if os.path.exists(p) and os.path.getsize(p) > 0:
+            return p
+    return ''
 
 
 def seven_web_name(it):
@@ -602,12 +625,118 @@ def _save_square(Image, raw, path, size=240):
     return True
 
 
+def fetch_seven_api_images():
+    """세븐 앱 카탈로그 사진(static.7-elevenapp.co.kr/products/images/...)을 img_src/seven_api/ 에 내려받는다.
+
+    · 한국 IP(주환님 PC) 전용 — GITHUB_ACTIONS 에서는 실행하지 않는다.
+      (2026-12-31부터 이 CDN 도 해외 IP(GitHub Actions 러너)에는 Imperva 403 을 돌려준다.
+       한국 IP PC 에서는 200 확인(2027-01-01). 우회하지 않고 "한국 IP 에서 한 번 더 받아 커밋해 둔다".)
+    · 짝짓기는 build_seven_rows.build_map 을 **그대로 불러 쓴다** — 완전 일치가 기본, 표기 차이는
+      name_twin(등급 2 이상은 가격까지 같을 때만), 접두어는 10자 이상·후보 1개·가격 같을 때만.
+      여기에 느슨한 매칭을 새로 만들지 않는다(억지 매칭·가격 불일치 금지).
+    · img_src/seven_api/ 에 이미 있는 파일은 다시 받지 않는다. 파일명은 build_seven_rows 와 같은
+      seven_api_name(k) — Actions 가 그대로 인덱스로 재사용한다(커밋된 파일은 다시 안 받는다).
+    · 천천히: 동시 3개씩, 묶음 사이 0.8초, 실패하면 백오프로 3회까지 다시 시도.
+    """
+    if os.environ.get('GITHUB_ACTIONS'):
+        print('[세븐 앱 사진] GITHUB_ACTIONS 에서는 실행하지 않습니다(한국 IP PC 전용)', flush=True)
+        return 0
+    collect = os.path.join(RES, 'seven_live', 'collect.json')
+    if not os.path.exists(collect):
+        print('[세븐 앱 사진] 세븐 수집 파일 없음:', os.path.relpath(collect, ROOT), flush=True)
+        return 1
+    data = json.load(open(collect, encoding='utf-8'))
+    items = data.get('items') or []
+    names, price = {}, {}
+    for it in items:
+        k = norm(it.get('name') or '')
+        if k and k not in names:
+            names[k] = it
+            price[k] = it.get('price')
+
+    Image = _pillow()          # build_seven_rows 가 PIL 을 쓰므로 먼저 확보(없으면 pip --user 로 깔아 본다)
+    if Image is None:
+        print('  [!] Pillow 가 없어 세븐 앱 사진을 건너뜁니다(PC 에서 pip install --user pillow 뒤 다시 실행)', flush=True)
+        return 1
+    try:
+        import build_seven_rows as bs   # 같은 폴더의 모듈 — 짝짓기·카탈로그 읽기 규칙을 그대로 쓴다
+    except Exception as e:
+        print('  [!] build_seven_rows 를 불러오지 못해 세븐 앱 사진을 건너뜁니다:', str(e)[:120], flush=True)
+        return 1
+    cat = bs.load_catalog()
+    m = bs.build_map(cat, set(names), price)
+
+    todo, already = [], 0
+    for k, c in m.items():
+        fn = c.get('imgFile') or (f"{c['smCd']}.jpg" if c.get('smCd') else '')
+        if not fn:
+            continue
+        dst = os.path.join(SV_API_DIR, seven_api_name(k))
+        if os.path.exists(dst) and os.path.getsize(dst) > 0:
+            already += 1                   # 이미 받아 두었다 — 다시 받지 않는다
+            continue
+        todo.append((k, fn, dst))
+    print(f'[세븐 앱 사진] 카탈로그 {len(cat)}건 · 목록 이름 {len(names)}건 · 사진 짝 {len(m)} '
+          f'· 이미 있음 {already} · 새로 받을 {len(todo)}', flush=True)
+    if not todo:
+        return 0
+    os.makedirs(SV_API_DIR, exist_ok=True)
+
+    def work(job):
+        k, fn, dst = job
+        url = SV_APP_IMG_BASE + fn
+        last = None
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, headers={'User-Agent': UA})
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    raw = r.read()
+                if len(raw) < 500:
+                    last = f'작은 응답 {len(raw)}B'
+                    break
+                tmp = dst + '.part'
+                if _save_square(Image, raw, tmp):
+                    os.replace(tmp, dst)
+                    return k, None
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                return k, 'small'
+            except Exception as e:
+                last = str(e)[:60]
+                time.sleep(1.5 * (attempt + 1))        # 1.5 · 3 · 4.5초 백오프
+        return k, last
+
+    ok = bad = 0
+    fails = []
+    for i in range(0, len(todo), 3):
+        chunk = todo[i:i + 3]
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            for k, err in ex.map(work, chunk):
+                if err:
+                    bad += 1
+                    fails.append((k[:30], err))
+                else:
+                    ok += 1
+        done = min(i + 3, len(todo))
+        if done % 30 == 0 or done == len(todo):
+            print(f'  {done}/{len(todo)} 받음 {ok} · 실패 {bad}', flush=True)
+        if done < len(todo):
+            time.sleep(0.8)
+    print(f'세븐 앱 사진 새로 받음 {ok} · 실패 {bad} · 폴더 {os.path.relpath(SV_API_DIR, ROOT)}', flush=True)
+    for k, err in fails[:8]:
+        print('  fail', k, err, flush=True)
+    return 0
+
+
 def fetch_seven_images():
     """세븐 공식 사진(www.7-eleven.co.kr/upload/product/...)을 img_src/seven_web/ 에 내려받는다.
 
     · 한국 IP(주환님 PC) 전용 — GITHUB_ACTIONS 에서는 실행하지 않는다.
-    · 앱 카탈로그(seven_catalog)에 사진이 없는(= seven_api 사진이 안 붙는) 상품만,
-      목록 HTML 이 준 공식 이미지 경로(img_path)가 있는 것만 고른다(디폴트 이미지는 img_path 가 없다).
+    · 앱 카탈로그(seven_catalog) 사진이 **실제 img_src/seven_api/ 에 있는** 상품만 건너뛴다.
+      카탈로그에 짝은 있어도 그 사진 파일이 없으면(해외 IP 403 등으로 못 받은 경우) 공식 사이트 사진이라도 받아 둔다.
+    · 목록 HTML 이 준 공식 이미지 경로(img_path)가 있는 것만 고른다(디폴트 이미지는 img_path 가 없다).
     · 파일명은 상품코드 기준 svweb_<코드>.jpg — 이미 img_src/seven_web/ 에 있으면 건너뛴다.
     · 천천히: 동시 3개씩, 묶음 사이에 쉬며 내려받아 사이트에 부담을 주지 않는다.
     """
@@ -629,13 +758,15 @@ def fetch_seven_images():
     cat = load_latest_catalog()
     covered = catalog_covered(cat, set(names), price)
 
-    todo, already, cov, nopath = [], 0, 0, 0
+    todo, already, cov, cov_missing, nopath = [], 0, 0, 0, 0
     seen_fn = set()
     for it in items:
         k = norm(it.get('name') or '')
         if k in covered:
-            cov += 1                       # 앱 카탈로그 사진이 붙는다(seven_api)
-            continue
+            if seven_api_file(k):
+                cov += 1                  # 앱 카탈로그 사진이 img_src/seven_api/ 에 실제로 있다(seven_api)
+                continue
+            cov_missing += 1              # 카탈로그 짝은 있지만 사진 파일이 없다 → 공식 사이트 사진이라도 받아 둔다
         p = str(it.get('img_path') or '').strip()
         if not p.startswith('/upload/product/'):
             nopath += 1                    # 공식 목록에 사진이 없는 상품(디폴트 이미지)
@@ -649,8 +780,8 @@ def fetch_seven_images():
             already += 1                   # 이미 받아 두었다 — 다시 받지도, 다시 커밋하지도 않는다
             continue
         todo.append((p, dst, fn))
-    print(f'[세븐 공식 사진] 카탈로그 {len(cat)}건 · 목록 {len(items)}건 · 카탈로그 커버 {cov} '
-          f'· 공식 경로 없음 {nopath} · 이미 있음 {already} · 새로 받을 {len(todo)}', flush=True)
+    print(f'[세븐 공식 사진] 카탈로그 {len(cat)}건 · 목록 {len(items)}건 · 카탈로그 사진 있음 {cov} '
+          f'· 카탈로그 짝만 있고 사진 파일 없음 {cov_missing} · 공식 경로 없음 {nopath} · 이미 있음 {already} · 새로 받을 {len(todo)}', flush=True)
     if not todo:
         return 0
 
@@ -769,12 +900,19 @@ def main():
     ap.add_argument('--dry', action='store_true', help='저장하지 않고 건수만 확인(설치 후 시험용)')
     ap.add_argument('--fetch-seven-images', action='store_true',
                     help='세븐 공식 사진(img_src/seven_web/)만 내려받는다 — 한국 IP PC 전용, GITHUB_ACTIONS 에서는 건너뛴다')
+    ap.add_argument('--fetch-seven-api-images', action='store_true',
+                    help='세븐 앱 카탈로그 사진(img_src/seven_api/)만 내려받는다 — 한국 IP PC 전용, GITHUB_ACTIONS 에서는 건너뛴다')
     a = ap.parse_args()
-    if a.fetch_seven_images:
+    if a.fetch_seven_api_images or a.fetch_seven_images:
         if os.environ.get('GITHUB_ACTIONS'):
-            print('[세븐 공식 사진] GITHUB_ACTIONS 에서는 실행하지 않습니다(한국 IP PC 전용)', flush=True)
+            print('[세븐 사진] GITHUB_ACTIONS 에서는 실행하지 않습니다(한국 IP PC 전용)', flush=True)
             return 0
-        return fetch_seven_images()
+        rc = 0
+        if a.fetch_seven_api_images:        # 앱 카탈로그 사진 먼저 — 그다음 공식 사진은 "앱 사진이 실제로 없는 것"만 받는다
+            rc |= fetch_seven_api_images()
+        if a.fetch_seven_images:
+            rc |= fetch_seven_images()
+        return rc
     today = time.strftime('%Y-%m-%d')
     now = time.strftime('%Y-%m-%d %H:%M:%S')
     bad = 0

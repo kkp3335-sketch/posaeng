@@ -43,6 +43,19 @@ def main():
           '셔터 올림 = transform: translateY(-100%) CSS 전환')
     check('transition:transform' in tpl, '셔터 transform 전환 있음')
 
+    # 로프(세로 줄)는 레일(13px)에서 팻말 윗변(.sh-sign top)까지만 — 팻말 아래로 뚫고 셔터 바닥까지 내려가면 안 된다
+    m_sign = re.search(r'\.sh-sign\{[^}]*top:(\d+)px', tpl)
+    m_rope = re.search(r'\.sh-rope\{([^}]*)\}', tpl)
+    rtop = re.search(r'top:(\d+)px', m_rope.group(1)) if m_rope else None
+    rheight = re.search(r'height:(\d+)px', m_rope.group(1)) if m_rope else None
+    check(m_sign is not None and m_rope is not None and rtop is not None and rheight is not None,
+          '로프 규칙은 top·height 로 끝을 정한다')
+    if m_sign and m_rope and rtop and rheight:
+        check('bottom:' not in m_rope.group(1), '로프에 bottom:0 없음')
+        check(int(rtop.group(1)) + int(rheight.group(1)) == int(m_sign.group(1)),
+              f'로프 끝 {int(rtop.group(1)) + int(rheight.group(1))}px = 팻말 윗변 {int(m_sign.group(1))}px')
+        check(int(rtop.group(1)) == 13, '로프 시작 = 검정 레일(13px)')
+
     # 셔터 구역(주석 ~ .sh-recover.on)에는 url(·@import·<img>·fetch 가 없어야 한다 — 외부 자원 0
     m = re.search(r'/\* ── 월초 재고 정리 셔터.*?\.sh-recover\.on\{[^}]*\}', tpl, re.S)
     check(m is not None, '셔터 CSS 블록 존재')
