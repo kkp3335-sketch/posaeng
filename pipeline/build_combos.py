@@ -23,6 +23,22 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.normpath(os.path.join(BASE, '..', 'research'))
 COMBOS = os.path.join(BASE, 'combos.json')
 
+# combos.json 의 added(YYYY-MM-DD) 가 없던 초기 라이브러리(2026-12-12 첫 배포)의 날짜.
+# 새 조합은 모두 added 를 적는다 — 날짜가 없으면 이 값으로 보고 최신 조합 아래에 둔다.
+LEGACY_ADDED = '2026-12-12'
+
+
+def sort_combos(combos):
+    """최신에 추가한 조합이 맨 위(최상단) → 같은 날짜 안에서는 행사 재료 많은 순 → 싼 순.
+
+    주인님 지시(2026-12-31): "매달 1일이 최대로 넣어 그리고 순은 최신게 최상단순".
+    added 는 YYYY-MM-DD 라 문자열 사전순이 곧 날짜순이다. 같은 날짜끼리는 먼저 정렬해 둔
+    기존 규칙(-행사 재료 수, 총액, 이름) 순서를 안정 정렬이 그대로 지킨다.
+    """
+    combos.sort(key=lambda x: (-x['pm'], x['tp'], x['nm']))
+    combos.sort(key=lambda x: x.get('ad') or LEGACY_ADDED, reverse=True)
+    return combos
+
 BRAND_KO = {'CU': 'CU', 'GS25': 'GS25', '7ELEVEN': '세븐일레븐'}
 
 # 세븐 앱 카탈로그의 분류명(dispClassNm) → 앱 카테고리. 조합 카드의 재료 아이콘을 고르는 데만 쓴다.
@@ -246,8 +262,9 @@ def build(products_full, sprite, collected, cat_of):
         tp = sum(r['p'] for r in ing_out)
         combos.append(dict(id=c['id'], bn=c['brand'], nm=c['name'], ds=c['desc'], hw=c['how'],
                            src=c.get('source') or '', fr=c.get('from') or '',
-                           ct=c.get('cat') or '', ing=ing_out, pm=pm, tp=tp, cnt=len(ing_out)))
+                           ct=c.get('cat') or '', ing=ing_out, pm=pm, tp=tp, cnt=len(ing_out),
+                           ad=c.get('added') or LEGACY_ADDED))
 
-    # 정렬: 행사 중인 재료가 많은 조합 위 → 그다음 재료 적은(싼) 순
-    combos.sort(key=lambda x: (-x['pm'], x['tp'], x['nm']))
+    # 정렬: 최신 added 조합이 최상단 → 같은 날짜 안에서는 행사 재료 많은 순 → 싼 순
+    sort_combos(combos)
     return combos, skipped

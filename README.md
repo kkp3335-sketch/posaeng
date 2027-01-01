@@ -58,10 +58,11 @@ GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사�
 | `pipeline/build_seven_rows.py` | Actions | 세븐 사진 연결: `seven_api`(앱 카탈로그 — PC 가 커밋한 파일·캐시의 파일을 다운로드 없이 재사용) → `seven_web`(PC 가 받아 둔 공식 사이트 사진) → `seven_rows.json` |
 | `pipeline/build_all.py` | Actions | 3사 조립 → `research/products_full.json` (묶음·교차증정·인기 포함). 세븐 사진이 아직 빈 상품은 같은 날 CU·GS25 중 정규화 이름이 정확히 같은 상품의 사진을 빌려 쓴다(우선순위 마지막) |
 | `pipeline/build_site.py` | Actions | `site/data.json` + 스프라이트 + `index.html` (+ 개인정보처리방침 복사). 꿀조합은 `build_combos.py` 가 그날 수집분으로 매번 새로 계산한다 |
-| `pipeline/build_combos.py`, `pipeline/combos.json` | Actions | 꿀조합 레시피(이름만) ↔ 그날 행사 상품·카탈로그를 맞춰 가격·행사 배지 갱신(안 맞는 재료는 그날 보류) |
+| `pipeline/build_combos.py`, `pipeline/combos.json` | Actions | 꿀조합 레시피(이름만) ↔ 그날 행사 상품·카탈로그를 맞춰 가격·행사 배지 갱신(안 맞는 재료는 그날 보류). `added`(YYYY-MM-DD)가 최신인 조합을 맨 위(최상단)에 놓는다 — 매달 1일 새 조합을 맨 앞에 추가 |
 | `pipeline/recon_site.py` | Actions | 공식 목록 ↔ 배포 목록 대조. **불일치면 exit 2 → 배포 안 함** |
 | `pipeline/check_site.py` | 개발용 | 헤드리스로 사이트를 열어 카드 수·깨진 이미지·콘솔 오류 확인 |
 | `pipeline/tests/test_parsers.py` | 개발용 | CU·세븐 파서를 실제 마크업 픽스처로 검증(사이트가 바뀌면 여기서 먼저 깨진다) |
+| `pipeline/tests/test_combos_month.py` | 개발용 | 꿀조합 `added` 최신순 최상단 정렬 + 2027-01 신상 8개 재료 매칭·필드 검증 |
 | `.github/workflows/daily.yml` | GitHub | 위를 순서대로 실행, 실패 시 이슈 생성, Pages 배포 |
 
 ## 3. 실패했을 때 (안전장치)
