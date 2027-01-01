@@ -131,6 +131,8 @@
   }
   .badge.p11{background:var(--p11)} .badge.p21{background:var(--p21)} .badge.sale{background:var(--sale)}
   .badge.bundle{background:var(--bundle)} .badge.gift{background:var(--gift)}
+  /* GS25 '할인'은 우리동네GS(픽업·배달) 앱 할인가 — 매장가와 섞이지 않게 파란 '앱할인' 배지로 구분한다 */
+  .badge.appsale{background:var(--gs)}
   /* 꿀조합 — 조합 카드. 재료 사진·이름·가격을 한 카드에 담는다 */
   .cc{
     background:var(--card); border-radius:20px; border:1px solid var(--line); box-shadow:var(--shadow);
@@ -181,6 +183,7 @@
   .bitem .bp em.p11{background:var(--p11)} .bitem .bp em.p21{background:var(--p21)}
   .bitem .bp em.sale{background:var(--sale)} .bitem .bp em.bundle{background:var(--bundle)}
   .bitem .bp em.gift{background:var(--gift)}
+  .bitem .bp em.appsale{background:var(--gs)}
   .bitem[data-off="1"]{opacity:.62}
   .bthw{width:46px; height:46px; border-radius:10px; background:#fff; display:grid; place-items:center;
         overflow:hidden; box-shadow:inset 0 0 0 1px rgba(0,0,0,.05); flex:0 0 auto}
@@ -201,6 +204,10 @@
   .price{font-family:Jua,sans-serif; font-size:17px; letter-spacing:-.3px}
   .price span{font-size:11px; margin-left:1px}
   .was{font-size:10.5px; color:var(--muted); text-decoration:line-through}
+  /* GS25 앱할인 — 카드 큰 금액은 공식 정가, 앱가는 작은 보조 줄로만 병기(민원 0% 규칙, 2027-01-01) */
+  .appline{margin-top:4px; font-size:9.5px; color:var(--muted); line-height:1.3; letter-spacing:-.2px}
+  .appline b{font-weight:700; color:var(--gs)}
+  .clb.appsale{background:var(--gs)}
   .unit{
     display:inline-block; margin-top:5px; font-size:10.5px; font-weight:700; padding:2.5px 7px;
     border-radius:999px; letter-spacing:-.2px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -253,6 +260,12 @@
   .sheet .brandline{font-size:11px; color:var(--muted); margin-bottom:12px}
   .sheet .priceline{display:flex; align-items:baseline; gap:8px; margin-bottom:10px}
   .sheet .priceline .price{font-size:26px}
+  /* GS25 앱할인 상세 — 정가(큰 글씨) + 우리동네GS 앱가(파란 알약) */
+  .priceline.gsapp{flex-wrap:wrap; row-gap:5px}
+  .plabel{font-size:11px; font-weight:700; color:var(--muted); letter-spacing:-.1px}
+  .gsappill{font-size:11.5px; font-weight:700; color:var(--gs); background:var(--gs-soft);
+            padding:4px 10px; border-radius:999px; letter-spacing:-.2px; line-height:1.25}
+  .prow.approw dd{color:var(--gs)}
   .pbox{background:var(--bg); border-radius:16px; padding:12px 14px; display:grid; gap:8px; margin-bottom:14px}
   .prow{display:flex; justify-content:space-between; gap:12px; font-size:12.5px}
   .prow dt{color:var(--muted); flex:0 0 auto} .prow dd{margin:0; font-weight:700; text-align:right}
@@ -430,6 +443,13 @@ const CATS = ['음료','유제품','아이스크림','과자','간편식','주�
 const CATICON = {'음료':'🥤','유제품':'🥛','아이스크림':'🍦','과자':'🍫','간편식':'🍜','주류':'🍺','생활용품':'🧴','기타':'🛒'};
 const won = n => n.toLocaleString('ko-KR') + '원';
 const md = d => d.slice(5).replace('-', '.');   // 2026-12-01 → 12.01
+// GS25 '할인' = 우리동네GS(픽업·배달) 앱 할인가다. 매장 판매가·혜택가는 앱과 다를 수 있어
+// (2027-01-01 감사) 카드 큰 금액은 공식 정가(o)를 보여주고 앱가는 작은 보조 줄로만 병기한다.
+// p=앱 할인가, o=공식 정가(정가 이하로 매장 판매). 데이터 필드(p·o·r)는 그대로라 구버전 data.json 도 안전하다.
+function gsApp(p){ return !!(p && p.b === 'GS25' && p.pr === '할인' && p.o && p.o > p.p); }
+function gsAppRate(p){ return p.r || Math.round((p.o - p.p) * 100 / p.o); }
+function gsAppLine(p){ return `우리동네GS 앱가 ${won(p.p)} (${gsAppRate(p)}%)`; }
+function comboTotal(c){ return c.ing.reduce((s, i) => s + (gsApp(i) ? i.o : i.p), 0); }
 const state = {tab:'CU', promo:'전체', cat:'전체', brand:'전체', q:''};
 
 // 1.0.6 — 제자리 새로고침: 보던 탭·필터·검색어·스크롤 위치를 sessionStorage 에 저장하고,
@@ -610,7 +630,9 @@ function card(p, showBrand){
   const el = document.createElement('article');
   el.className = 'card b-' + p.b;
   if (p.bg) return bundleCard(p, el, showBrand);
-  const badge = (p.pr && p.pr !== '행사없음') ? `<span class="badge ${PROMO[p.pr]?.cls || 'sale'}">${p.pr}</span>` : '';
+  const gsa = gsApp(p);
+  const badge = (p.pr && p.pr !== '행사없음')
+    ? `<span class="badge ${gsa ? 'appsale' : (PROMO[p.pr]?.cls || 'sale')}">${gsa ? '앱할인' : p.pr}</span>` : '';
   el.innerHTML = `
     <div class="thumb">
       ${badge}
@@ -621,10 +643,10 @@ function card(p, showBrand){
       ${showBrand ? `<div class="btag" data-b="${p.b}">${BRAND[p.b].full}</div>` : ''}
       <div class="nm">${p.n}</div>
       <div class="row">
-        <div class="price">${p.p.toLocaleString('ko-KR')}<span>원</span></div>
-        ${p.o ? `<div class="was">${p.o.toLocaleString('ko-KR')}</div>` : ''}
+        <div class="price">${(gsa ? p.o : p.p).toLocaleString('ko-KR')}<span>원</span></div>
+        ${(!gsa && p.o) ? `<div class="was">${p.o.toLocaleString('ko-KR')}</div>` : ''}
       </div>
-      ${unitText(p) ? `<div class="unit">${unitText(p)}</div>` : ''}
+      ${gsa ? `<div class="appline">${gsAppLine(p)}</div>` : (unitText(p) ? `<div class="unit">${unitText(p)}</div>` : '')}
       ${p.be ? `<div class="end">${md(p.bs)}~${md(p.be)}${p.bp === 'month' ? ' <em>월 행사</em>' : ''}</div>` : ''}
     </div>`;
   el.addEventListener('click', () => openSheet(p));
@@ -656,13 +678,17 @@ function comboThumb(i, cls){
 function comboCard(c){
   const el = document.createElement('article');
   el.className = 'cc';
-  const rows = c.ing.map(i => `
+  const rows = c.ing.map(i => {
+    const gsa = gsApp(i);
+    const sub = gsa ? gsAppLine(i) : ((i.lb && i.n !== i.lb) ? i.n : '');
+    return `
     <div class="cli">
       ${comboThumb(i)}
-      <div class="cln">${i.lb || i.n}${(i.lb && i.n !== i.lb) ? `<em>${i.n}</em>` : ''}</div>
-      ${i.pr ? `<span class="clb ${PROMO[i.pr]?.cls || 'sale'}">${i.pr}</span>` : '<span></span>'}
-      <div class="clp">${i.p.toLocaleString('ko-KR')}<span style="font-size:10px">원</span></div>
-    </div>`).join('');
+      <div class="cln">${i.lb || i.n}${sub ? `<em>${sub}</em>` : ''}</div>
+      ${i.pr ? `<span class="clb ${gsa ? 'appsale' : (PROMO[i.pr]?.cls || 'sale')}">${gsa ? '앱할인' : i.pr}</span>` : '<span></span>'}
+      <div class="clp">${(gsa ? i.o : i.p).toLocaleString('ko-KR')}<span style="font-size:10px">원</span></div>
+    </div>`;
+  }).join('');
   el.innerHTML = `
     <div class="cch">
       <span class="ccb" data-b="${c.bn}">${BRAND[c.bn].full}</span>
@@ -674,7 +700,7 @@ function comboCard(c){
     <div class="ccl">${rows}</div>
     <div class="ccf">
       <span class="lbl">재료 ${c.cnt}개</span>
-      <span class="tot">${c.tp.toLocaleString('ko-KR')}<span>원</span></span>
+      <span class="tot">${comboTotal(c).toLocaleString('ko-KR')}<span>원</span></span>
     </div>
     ${(c.fr || c.src) ? `<p class="ccsrc"><b>근거</b> ${c.fr || c.src}</p>` : ''}
     <p class="cchow"><b>먹는 법</b> ${c.hw}</p>`;
@@ -714,9 +740,16 @@ function renderGrid(){
 function openSheet(p){
   const sheet = document.getElementById('sheet');
   if (p.bg) return openBundleSheet(p, sheet);
+  const gsa = gsApp(p);
   const rows = [];
-  rows.push(`<div class="prow"><dt>행사</dt><dd>${p.pr || '행사 없음'}</dd></div>`);
-  if (p.pr === '할인' && p.o) rows.push(`<div class="prow"><dt>할인</dt><dd>−${won(p.o - p.p)} (${p.r}%)</dd></div>`);
+  rows.push(`<div class="prow"><dt>행사</dt><dd>${gsa ? '우리동네GS 앱 할인' : (p.pr || '행사 없음')}</dd></div>`);
+  if (gsa){
+    rows.push(`<div class="prow"><dt>정가</dt><dd>${won(p.o)}</dd></div>`);
+    rows.push(`<div class="prow approw"><dt>우리동네GS(픽업·배달) 할인가</dt><dd>${won(p.p)} (${gsAppRate(p)}% 할인)</dd></div>`);
+    rows.push(`<div class="prow"><dt>앱 할인액</dt><dd>−${won(p.o - p.p)}</dd></div>`);
+  } else if (p.pr === '할인' && p.o) {
+    rows.push(`<div class="prow"><dt>할인</dt><dd>−${won(p.o - p.p)} (${p.r}%)</dd></div>`);
+  }
   if (p.bs && p.be) rows.push(`<div class="prow"><dt>행사기간</dt><dd>${md(p.bs)}~${md(p.be)}${p.bp === 'month' ? ' (월 행사)' : ''}</dd></div>`);
   if (p.nt) rows.push(`<div class="prow"><dt>안내</dt><dd>${p.nt}</dd></div>`);
   if (p.bu) rows.push(`<div class="prow"><dt>묶음 조건</dt><dd>${p.bu}</dd></div>`);
@@ -731,12 +764,15 @@ function openSheet(p){
     <div class="hero b-${p.b}">${p.s !== undefined ? `<div class="sp big" style="${spriteStyle(p)}"></div>`
       : `<div class="ph big" role="img" aria-label="${p.n}"><span>${CATICON[p.c] || '🛒'}</span></div>`}</div>
     <h2>${p.n}</h2>
-    <div class="brandline">${BRAND[p.b].full}${p.pr ? ` · ${PROMO[p.pr]?.note || ''}` : ' · 오늘 행사 없음'}${p.nw ? ' · NEW' : ''}</div>
-    <div class="priceline"><div class="price">${p.p.toLocaleString('ko-KR')}<span>원</span></div>
-      ${p.o ? `<div class="was">${p.o.toLocaleString('ko-KR')}원</div>` : ''}</div>
+    <div class="brandline">${BRAND[p.b].full}${p.pr ? ` · ${gsa ? '우리동네GS 앱(픽업·배달) 할인가' : (PROMO[p.pr]?.note || '')}` : ' · 오늘 행사 없음'}${p.nw ? ' · NEW' : ''}</div>
+    <div class="priceline${gsa ? ' gsapp' : ''}">${gsa
+      ? `<span class="plabel">정가</span><div class="price">${p.o.toLocaleString('ko-KR')}<span>원</span></div><div class="gsappill">${gsAppLine(p)}</div>`
+      : `<div class="price">${p.p.toLocaleString('ko-KR')}<span>원</span></div>${p.o ? `<div class="was">${p.o.toLocaleString('ko-KR')}원</div>` : ''}`}</div>
     <dl class="pbox">${rows.join('')}</dl>
     ${p.cx && p.cx.length ? `<p class="cxn">GS25 공지 기준이에요. 매장에서 한 번 더 확인해 보세요.</p>` : ''}
-    <p class="hint">__COLLECTED_KO__ 확인한 <b>매장 판매가</b>이고, 매장 재고와 다를 수 있어요.</p>
+    <p class="hint">${gsa
+      ? `__COLLECTED_KO__ 기준 <b>정가</b>와 <b>우리동네GS 앱(픽업·배달) 할인가</b>예요. 오프라인 매장 판매가·혜택가는 앱과 다를 수 있으며, 매장에서는 정가 이하로 판매됩니다.`
+      : `__COLLECTED_KO__ 확인한 <b>매장 판매가</b>이고, 매장 재고와 다를 수 있어요.`}</p>
     <button class="close" id="closeSheet">확인</button>`;
   document.getElementById('backdrop').classList.add('on');
   sheet.classList.add('on');
@@ -771,15 +807,16 @@ function openComboSheet(c){
   const list = c.ing.map((i, idx) => {
     const sp = i.s !== undefined ? spriteStyle(i) : '';
     const exact = (i.lb && i.n !== i.lb) ? `<em>${i.n}</em>` : '';
+    const gsa = gsApp(i);
     return `<div class="bitem" data-i="${idx}" data-off="${i.pr ? '0' : '1'}">` +
            `<div class="bthw"><div class="bth" style="${sp}">${i.s !== undefined ? '' : (CATICON[i.c] || '🛒')}</div></div>` +
-           `<div class="bn">${i.lb || i.n}${exact}</div>` +
-           `<div class="bp">${won(i.p)}${i.pr ? `<em class="${PROMO[i.pr]?.cls || 'sale'}">${i.pr}</em>` : ''}</div></div>`;
+           `<div class="bn">${i.lb || i.n}${exact}${gsa ? `<em>${gsAppLine(i)}</em>` : ''}</div>` +
+           `<div class="bp">${won(gsa ? i.o : i.p)}${i.pr ? `<em class="${gsa ? 'appsale' : (PROMO[i.pr]?.cls || 'sale')}">${gsa ? '앱할인' : i.pr}</em>` : ''}</div></div>`;
   }).join('');
   sheet.innerHTML = `
     <div class="grab"></div>
     <h2>${c.nm}</h2>
-    <div class="brandline">${BRAND[c.bn].full}${c.ct ? ` · ${c.ct}` : ''} · 재료 ${c.cnt}개 · 총 ${won(c.tp)}${c.pm ? ` · 지금 행사 재료 ${c.pm}개` : ''}</div>
+    <div class="brandline">${BRAND[c.bn].full}${c.ct ? ` · ${c.ct}` : ''} · 재료 ${c.cnt}개 · 총 ${won(comboTotal(c))}${c.pm ? ` · 지금 행사 재료 ${c.pm}개` : ''}</div>
     <p class="hint"><b>먹는 법</b><br>${c.hw}</p>
     <div class="blist">${list}</div>
     <p class="hint">재료를 누르면 그 상품의 행사·가격을 볼 수 있어요.${c.src ? `<br><br><b>근거</b> ${c.src}` : ''}</p>

@@ -153,6 +153,18 @@ def _row(brand, code, name, price, promo, cat, base=None):
     return out
 
 
+def combo_price(r):
+    """조합 견적에 쓰는 재료 가격.
+
+    GS25 '할인'의 p 는 우리동네GS 앱(픽업·배달) 할인가이고 매장 판매가와 다를 수 있다
+    (2027-01-01 감사). 앱 카드와 마찬가지로 조합 총액·재료 가격도 공식 정가(o)로 계산해
+    매장에서 '앱보다 비싸네'가 나오지 않게 한다.
+    """
+    if r.get('b') == 'GS25' and r.get('pr') == '할인' and r.get('o') and r['o'] > r['p']:
+        return r['o']
+    return r['p']
+
+
 def resolve(today, ing, cat_of, default_brand=None):
     """재료 하나 → 표시용 레코드. 확인 안 되면 None.
 
@@ -259,7 +271,7 @@ def build(products_full, sprite, collected, cat_of):
             skipped.append((c['id'], missing))
             continue
         pm = sum(1 for r in ing_out if r['pr'])
-        tp = sum(r['p'] for r in ing_out)
+        tp = sum(combo_price(r) for r in ing_out)
         combos.append(dict(id=c['id'], bn=c['brand'], nm=c['name'], ds=c['desc'], hw=c['how'],
                            src=c.get('source') or '', fr=c.get('from') or '',
                            ct=c.get('cat') or '', ing=ing_out, pm=pm, tp=tp, cnt=len(ing_out),

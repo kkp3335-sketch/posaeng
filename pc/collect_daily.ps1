@@ -42,9 +42,16 @@ if (-not (git config --get user.email)) {
 }
 git pull --rebase --autostash 2>&1 | ForEach-Object { Log "git: $_" }
 
-# 2) 오늘 이미 했는지
+# 2) 오늘 이미 했는지 — 06:00 이후에는 하루 한 번 더(오전 재수집) 받는다
+#    왜: CU·세븐 공식 홈페이지가 자정 직후(00:45 수집)에는 그날 가격 인상분을 아직 반영하지 않아
+#        아침에 보면 100~500원 낮은 구(12월) 가격이 남았다(2027-01-01 감사 39건).
+#        그래서 한국 시간 06:00 트리거에서는 오늘 수집분이 있어도 **한 번만** 다시 받아 최신 가격으로 덮어쓴다.
+#        재수집을 마치면 pc\logs\morning-<날짜>.done 마커를 남겨 그 뒤 실행(로그온 등)은 건너뛴다.
 $meta = Join-Path $RepoPath 'research\collect.json'
 $today = (Get-Date).ToString('yyyy-MM-dd')
+$nowHour = (Get-Date).Hour
+$morningDone = Join-Path $logDir ("morning-{0}.done" -f $today)
+$morningRecollect = (-not $Force -and -not $ImagesOnly -and $nowHour -ge 6 -and -not (Test-Path $morningDone))
 if (-not $Force -and -not $ImagesOnly -and (Test-Path $meta)) {
     try {
         $m = Get-Content $meta -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -60,8 +67,16 @@ if (-not $Force -and -not $ImagesOnly -and (Test-Path $meta)) {
             $okSv = ($d.collected -eq $today -and $d.ok)
         }
         if ($okCu -and $okSv) {
-            Log "오늘($today) 수집분이 이미 있어 끝냅니다."
-            exit 0
+            if ($morningRecollect) {
+                Log "오늘($today) 수집분이 있지만 06:00 이후 1회 재수집 차례입니다(오전 가격 갱신) — 다시 받습니다."
+            } else {
+                if ($nowHour -ge 6 -and (Test-Path $morningDone)) {
+                    Log "오늘($today) 수집분이 이미 있고 오전 재수집도 마쳐 끝냅니다."
+                } else {
+                    Log "오늘($today) 수집분이 이미 있어 끝냅니다."
+                }
+                exit 0
+            }
         }
     } catch {
         Log "기존 수집 파일을 읽지 못했습니다(무시하고 진행): $($_.Exception.Message)"
@@ -134,4 +149,14 @@ if ($LASTEXITCODE -eq 0) {
 }
 
 Log "=== 끝 ==="
+# 6) 오전(06:00 이후) 전체 재수집을 마쳤으면 오늘 마커를 남긴다 — 같은 날 다시 돌아도 중복 수집하지 않는다
+#    (한 브랜드만 받은 -Brand cu/seven 이나 실패 코드 3 은 마커를 남기지 않는다 — 다음 실행이 이어서 받는다)
+if (-not $ImagesOnly -and $Brand -eq 'all' -and $code -eq 0 -and $nowHour -ge 6) {
+    try {
+        Set-Content -Path $morningDone -Value ("{0} morning recollect done" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')) -Encoding UTF8
+        Log "오전 재수집 완료 표시: $morningDone"
+    } catch {
+        Log "오전 재수집 표시를 남기지 못했습니다(무시): $($_.Exception.Message)"
+    }
+}
 exit $code

@@ -96,9 +96,9 @@ def unit_for(price, promo, bundle=None):
     if promo == '1+1':
         return round(price / 2)
     if promo == '2+1':
-        return round(price / 3)
+        return round(price * 2 / 3)      # 3개를 2개 값에 — 개당 2p/3 (2027-01-01 수정: 예전 p/3 은 오류)
     if promo == '3+1':
-        return round(price / 4)
+        return round(price * 3 / 4)      # 4개를 3개 값에 — 개당 3p/4 (2027-01-01 수정: 예전 p/4 은 오류)
     return None
 
 
@@ -479,8 +479,15 @@ def load_seven_rows():
         return []
     rows = []
     for r in json.load(open(path)):
-        rows.append(dict(brand='7ELEVEN', code=r.get('code') or f"7eleven:{r['name']}:{r['price']}",
-                         name=r['name'], price=r['price'], promo=r['promo'], orig=r.get('orig'),
+        orig = r.get('orig')
+        price = r['price']
+        rate = r.get('rate')
+        if orig and price and orig > price and not rate:
+            # 취소선 정가가 있으면 할인율을 함께 싣는다(GS25 할인율과 같은 반올림)
+            rate = int((orig - price) * 100 / orig + 0.5)
+        rows.append(dict(brand='7ELEVEN', code=r.get('code') or f"7eleven:{r['name']}:{price}",
+                         name=r['name'], price=price, promo=r['promo'], orig=orig,
+                         rate=rate,
                          gift=r.get('gift') or '',
                          img=r.get('img') or '', cat=cat_of(r['name']),
                          isNew=r.get('isNew', False), likes=r.get('likes')))

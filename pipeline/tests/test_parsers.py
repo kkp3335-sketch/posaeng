@@ -80,6 +80,43 @@ SEVEN_HTML = '''
 </li>
 '''
 
+# 2027-01-01 공식 할인 탭(listMoreAjax.asp?pTab=4) 실측 마크업 — <del> 안에 <span class="hide">할인가</span> 가 들어간다.
+# 예전 파서는 그 span 이 닫힐 때 mode 를 꺼서 정가(1,700)를 놓쳤다 → 세븐 할인 633건 orig 전건 null.
+SEVEN_DISCOUNT_20270101_HTML = '''
+<ul class="list_product">
+<li>
+	<ul class="tag_list_01"><li class="ico_tag_06">할인</li></ul>
+	<div class="pic_product"><div class="pic_product">
+		<img src="/upload/product/8801069/186351.1.jpg" alt="남양)요구르트그란데280ml" onload="Fn_ResizeImg(this,'163','130');">
+		<div class="infowrap">
+			<div class="name" style="">남양)요구르트그란데280ml</div>
+			<div class="price" style=""><span>1,500</span></div>
+		</div>
+	</div></div>
+	<dl class="product_content">
+		<dt><span class="tit_product">남양)요구르트그란데280ml</span></dt>
+		<dd class="price_list"><span><del><span class="hide">할인가</span>1,700></del></span> <span>1,500</span></dd>
+	</dl>
+	<a href="javascript: fncGoView('061554');" class="btn_product_01"><span class="hide">상품 상세정보 바로가기</span></a>
+</li>
+<li>
+	<ul class="tag_list_01"><li class="ico_tag_06">할인</li></ul>
+	<div class="pic_product"><div class="pic_product">
+		<img src="/upload/product/8801155/721954.1.jpg" alt="덴마크)소화가잘되는우유900ml">
+		<div class="infowrap">
+			<div class="name" style="">덴마크)소화가잘되는우유900ml</div>
+			<div class="price" style=""><span>3,300</span></div>
+		</div>
+	</div></div>
+	<dl class="product_content">
+		<dt><span class="tit_product">덴마크)소화가잘되는우유900ml</span></dt>
+		<dd class="price_list"><span><del><span class="hide">할인가</span>3,900</del></span> <span>3,300</span></dd>
+	</dl>
+	<a href="javascript: fncGoView('062604');" class="btn_product_01"><span class="hide">상품 상세정보 바로가기</span></a>
+</li>
+</ul>
+'''
+
 SEVEN_GIFT_HTML = '''
 <ul class="list_product">
 <li>
@@ -173,6 +210,23 @@ def main():
         c = p.cards[1]
         check(c['price'] == 1400, f"할인가 {c['price']}")
         check(c['orig'] == 1600, f"원가 {c['orig']}")
+
+    print('세븐 파서 (할인 — 2027-01-01 실측 마크업: <del><span class="hide">할인가</span>정가</del> <span>할인가</span>)')
+    p = SevenParser()
+    p.feed(SEVEN_DISCOUNT_20270101_HTML)
+    check(len(p.cards) == 2, f'카드 2장 (실제 {len(p.cards)})')
+    if len(p.cards) >= 2:
+        c0, c1 = p.cards[0], p.cards[1]
+        check(c0['code'] == '061554', f"코드 {c0['code']}")
+        check(c0['name'] == '남양)요구르트그란데280ml', f"이름 {c0['name']}")
+        check(c0['price'] == 1500, f"할인가 {c0['price']}")
+        check(c0['orig'] == 1700, f"정가(취소선) {c0['orig']} — 예전에는 None")
+        check(c0['orig'] > c0['price'], 'orig > price')
+        check(c0['tags'] == ['할인'], f"배지 {c0['tags']}")
+        check(c1['price'] == 3300 and c1['orig'] == 3900,
+              f"두 번째 카드 할인가 {c1['price']} / 정가 {c1['orig']}")
+        r0 = int((c0['orig'] - c0['price']) * 100 / c0['orig'] + 0.5)
+        check(r0 == 12, f'할인율 계산 (1,700→1,500 = {r0}%)')
 
     print('세븐 파서 (덤증정 — 본상품 + 증정품)')
     p = SevenParser()

@@ -408,7 +408,15 @@ class SevenParser(HTMLParser):
             return
         if tag == 'del':
             self.del_mode = False
-        elif tag in ('dd', 'div', 'span'):
+        elif tag == 'span':
+            # 2027-01-01 실측 마크업:
+            #   <dd class="price_list"><span><del><span class="hide">할인가</span>1,700></del></span> <span>1,500</span></dd>
+            # <del> 안의 <span class="hide">할인가</span> 가 닫힐 때 mode 를 꺼 버리면 뒤따르는 정가
+            # 1,700 과 할인가 1,500 을 모두 놓친다(정가가 전건 null 이던 원인).
+            # 가격 영역(dd.price_list·div.price) 안의 </span> 는 무시하고, dd/div 가 닫힐 때만 끈다.
+            if self.mode != 'price':
+                self.mode = None
+        elif tag in ('dd', 'div'):
             self.mode = None
         elif tag == 'a':
             self.section = None

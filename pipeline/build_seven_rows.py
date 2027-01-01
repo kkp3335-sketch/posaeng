@@ -56,6 +56,21 @@ def norm(s):
     return re.sub(r'\s+', '', s or '')
 
 
+def discount_rate(orig, price):
+    """취소선 정가(orig)와 할인가(price) → 할인율(%). GS25 처럼 반올림(half-up) 한다.
+
+    세븐 '할인' 탭은 2027-01-01 전까지 파서 버그로 orig 가 전건 null 이라 할인율이 없었다 —
+    파서를 고친 뒤에도 이 계산이 있어야 앱에 '% 할인' 배지·할인율이 뜬다.
+    """
+    try:
+        orig, price = int(orig or 0), int(price or 0)
+    except Exception:
+        return None
+    if orig > price > 0:
+        return int((orig - price) * 100 / orig + 0.5)
+    return None
+
+
 def flatten(im):
     if im.mode in ('RGBA', 'LA', 'P'):
         im = im.convert('RGBA')
@@ -310,6 +325,7 @@ def main():
         rows.append(dict(code=it.get('code') or f"7eleven:{k}:{it.get('price')}",
                          name=(it.get('name') or '').strip(), price=int(it.get('price') or 0),
                          promo=it.get('promo') or '', orig=it.get('orig'),
+                         rate=discount_rate(it.get('orig'), it.get('price')),
                          gift=it.get('gift') or '', img=img,
                          isNew=bool(it.get('isNew')), likes=it.get('likes') or 0))
     json.dump(rows, open(ROWS, 'w'), ensure_ascii=False)

@@ -1,6 +1,7 @@
 # 오늘의 편의점 — 백엔드(자동 갱신) 설계
 
 매일 한국 시간 자정 직후(00:05·00:30·01:00·06:00 4회, 절전 깨우기 포함) 주환님 PC 가 CU·세븐 목록을 모아 GitHub 에 올리고,
+06:00 트리거에서는 그날 수집분이 이미 있어도 **오전 재수집을 한 번**(가격 인상분이 오전에 반영되는 CU·세븐 최신가 확인, `pc/logs/morning-<날짜>.done` 마커로 중복 방지) 더 받는다.
 GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사이트를 갱신한다.
 
 ```
@@ -51,7 +52,7 @@ GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사�
 | `pipeline/collect_kr.py` | **PC(한국)** | CU·세븐 목록 + 세븐 앱 카탈로그 → `research/*/collect.json` (표준 라이브러리만). `--fetch-seven-api-images` 는 앱 카탈로그 사진(`static.7-elevenapp.co.kr`)을 `img_src/seven_api/` 에, `--fetch-seven-images` 는 앱 사진이 실제로 없는 상품의 **공식 사이트 사진**(`/upload/product/...`)을 `img_src/seven_web/` 에 240px JPG 로 천천히(동시 3) 받는다 — 이미 있으면 건너뜀, Actions 에서는 실행 안 함 |
 | `pc/설치_윈도우.bat` | PC | 파이썬·깃 확인 → 저장소 준비(빈 저장소면 설치 폴더를 첫 커밋으로 push) → 예약 작업 등록 → 시험 수집 |
 | `pc/install_task.ps1` | PC | 작업 스케줄러 등록(매일 00:05·00:30·01:00·06:00 4회 + WakeToRun · 로그온 시) |
-| `pc/collect_daily.ps1` | PC | 저장소 최신화 → 오늘 했으면 종료 → 수집 → **세븐 앱 사진**(`--fetch-seven-api-images`) → **세븐 공식 사진**(`--fetch-seven-images`) → commit/push(`img_src/seven_api`·`img_src/seven_web` 포함) → 로그. `-ImagesOnly` 는 사진만 받아 올린다 |
+| `pc/collect_daily.ps1` | PC | 저장소 최신화 → 오늘 했으면 종료(단 **06:00 이후 첫 실행은 오전 재수집 1회** — 마커 `pc/logs/morning-<날짜>.done`) → 수집 → **세븐 앱 사진**(`--fetch-seven-api-images`) → **세븐 공식 사진**(`--fetch-seven-images`) → commit/push(`img_src/seven_api`·`img_src/seven_web` 포함) → 로그. `-ImagesOnly` 는 사진만 받아 올린다 |
 | `pipeline/check_kr_data.py` | Actions | 오늘 수집분·건수 확인. 없으면 **25분짜리 GS25 수집을 시작하지 않는다** |
 | `pipeline/collect_gs25.py`, `gs25_daily.py`, `carry_badges.py`, `merge_gs25.py` | Actions | GS25 행사 상품(2,800여 건) 수집·병합 |
 | `pipeline/fetch_cu_images.py` | Actions | CU 사진 CDN → `img_src/cu_<ID>.jpg` (투명 PNG는 흰 배경). 인덱스 사본(`img_src/cu_imgmap.json`)이 캐시되는 img_src 폴더 안에 있어 이미 있는 사진은 다시 안 받는다(타임아웃 3회 재시도) |
@@ -62,6 +63,7 @@ GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사�
 | `pipeline/recon_site.py` | Actions | 공식 목록 ↔ 배포 목록 대조. **불일치면 exit 2 → 배포 안 함** |
 | `pipeline/check_site.py` | 개발용 | 헤드리스로 사이트를 열어 카드 수·깨진 이미지·콘솔 오류 확인 |
 | `pipeline/tests/test_parsers.py` | 개발용 | CU·세븐 파서를 실제 마크업 픽스처로 검증(사이트가 바뀌면 여기서 먼저 깨진다) |
+| `pipeline/tests/test_accuracy_patch.py` | 개발용 | GS25 앱할인 표시 규칙·세븐 할인 정가/할인율 복원·꿀조합 정가 견적·unit_for·PC 06:00 오전 재수집 회귀 |
 | `pipeline/tests/test_combos_month.py` | 개발용 | 꿀조합 `added` 최신순 최상단 정렬 + 2027-01 신상 8개 재료 매칭·필드 검증 |
 | `.github/workflows/daily.yml` | GitHub | 위를 순서대로 실행, 실패 시 이슈 생성, Pages 배포 |
 
@@ -76,6 +78,7 @@ GitHub Actions(무료)가 나머지를 이어서 해 **손 대지 않고** 사�
 4. **사진 일부 실패** → 그 상품만 아이콘 타일로 보인다(틀린 사진을 붙이지 않는다).
 
 ## 4. 운영 메모
+- **GS25 '할인' 표시 규칙(2027-01-01)**: GS25 `할인`(discountTag=4)의 API `discountPrice` 는 우리동네GS(픽업·배달) **앱 할인가**이고 매장 판매가·혜택가와 다르다. 카드 큰 금액은 공식 정가(`o`)만 보여주고 앱가는 `앱할인` 배지 + 작은 보조 줄(`우리동네GS 앱가 … (…%)`)로만 병기한다. 상세 시트는 정가와 앱 할인가를 둘 다 적고 "오프라인 매장 판매가·혜택가는 앱과 다를 수 있으며, 매장에서는 정가 이하로 판매됩니다." 안내를 붙인다. `data.json` 필드(`p`=앱가, `o`=정가, `r`=할인율)는 그대로라 앱 재빌드 없이 템플릿만으로 반영된다. 꿀조합 재료·총액도 같은 원칙(정가)으로 계산한다.
 - **수집일 표기**: `research/collect.json` 의 `collected`. 앱 화면 위 날짜가 이 값이다.
 - **세븐 카탈로그**(이름→사진·정가)는 PC 가 `research/seven_live/seven_catalog.json` 으로 매일 올리고(2026-12-18부터),
   그날 것이 `seven_catalog_YYYYMMDD.json` 으로도 남는다. 둘 중 수집일이 가장 새 것 하나를 쓴다.

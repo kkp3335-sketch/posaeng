@@ -5,6 +5,7 @@
 #   PosaengCollect        매일 00:05 · 00:30 · 01:00 · 06:00 4회 (절전이어도 깨워서 실행: -WakeToRun)
 #                         — 달이 바뀌는 밤에 한 번 놓쳐도 그날 안에 반드시 한 번은 돌도록 4중 안전장치.
 #                           이미 오늘 수집분이 있으면 collect_daily.ps1 이 1초 만에 그냥 끝낸다(중복 수집 없음).
+#                           단 06:00 이후 첫 실행은 하루 한 번 오전 재수집(가격 인상분 반영 확인)을 한다.
 #   PosaengCollectBoot    로그온할 때 (PC 가 꺼져 있어 못 돌았으면 이때 따라잡는다)
 param(
     [Parameter(Mandatory = $true)][string]$RepoPath
